@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - agy の tool が失敗した場合（`ERROR` 状態）に、実行ウィンドウへ何も表示されなかったため、`[tool] <名前> 失敗` の行を表示するようにした（[#536](https://github.com/scottlz0310/squirrel-notifier/issues/536)）。
+- 起動時の更新確認が画面の読み込みより先に終わると、更新の通知を表示できなかったため、読み込みの完了後に確認するようにした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 
 ## [0.26.1] - 2026-11-28
 

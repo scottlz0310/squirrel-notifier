@@ -309,8 +309,15 @@ internal sealed partial class MainWindow : Window
         }
         else
         {
-            _ = CheckForUpdatesAsync(showNoUpdateDialog: false);
+            // 内容の読み込み前は XamlRoot が無く、確認が先に終わるとダイアログを出せない（#569）
+            ((FrameworkElement)Content).Loaded += OnContentLoaded;
         }
+    }
+
+    private void OnContentLoaded(object sender, RoutedEventArgs e)
+    {
+        ((FrameworkElement)sender).Loaded -= OnContentLoaded;
+        _ = CheckForUpdatesAsync(showNoUpdateDialog: false);
     }
 
     private void OnPaneViewportSizeChanged(object sender, SizeChangedEventArgs e)
@@ -426,6 +433,7 @@ internal sealed partial class MainWindow : Window
         _copyFeedbackCoordinator.ExpirationFailed -= OnCopyFeedbackExpirationFailed;
         _autoPauseGate.StateChanged -= OnAutoPauseStateChanged;
         TrayIcon.Loaded -= OnTrayIconLoaded;
+        ((FrameworkElement)Content).Loaded -= OnContentLoaded;
     }
 
     private void DisposeOwnedResources()
