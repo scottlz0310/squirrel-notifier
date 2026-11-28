@@ -15,6 +15,7 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
     private readonly LoggingService _logging;
     private readonly Mock<IUrlOpener> _urlOpener = new(MockBehavior.Strict);
     private readonly List<UpdateDialogPresentation> _dialogs = [];
+    private readonly List<UpdateNotice> _notices = [];
 
     public UpdateCheckCoordinatorTests()
     {
@@ -273,6 +274,150 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
         await coordinator.CheckAsync(true, ShowDialogAsync).WaitAsync(TimeSpan.FromSeconds(5));
 
         _dialogs.Single().Message.Should().Be("更新チェックがタイムアウトしました。");
+    }
+
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldNotifyEachNewVersionOnce()
+    {
+        AutoUpdateResult current = Result(true);
+        UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(current));
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        current = current with { LatestVersion = new Version(3, 0, 0), Tag = "v3.0.0" };
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+
+        _notices.Should().HaveCount(2);
+        _notices[0].Title.Should().Be("新しいバージョンがあります");
+        _notices[0].Message.Should().Contain("2.0.0").And.Contain("クリックすると更新の画面を開きます");
+        _notices[1].Message.Should().Contain("3.0.0");
+        _dialogs.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, null, null)]
+    [InlineData(true, "v2.0.0", null)]
+    [InlineData(true, null, "HTTP 503")]
+    public async Task CheckInBackgroundAsync_ShouldStaySilentWithoutNewsForUser(bool hasUpdate, string? skippedVersion, string? error)
+    {
+        _settings.UpdateLastSkippedVersion(skippedVersion ?? string.Empty);
+        UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(Result(hasUpdate) with { ErrorMessage = error }));
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+
+        _notices.Should().BeEmpty();
+        _dialogs.Should().BeEmpty();
+    }
+
+    // 起動時や手動の確認で見せた版は、定期確認で繰り返さない。起動時と手動の確認は何度でも表示する
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CheckInBackgroundAsync_ShouldNotRepeatVersionShownInDialog(bool isManual)
+    {
+        UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(Result(true)));
+        await coordinator.CheckAsync(isManual, ShowDialogAsync);
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckAsync(isManual, ShowDialogAsync);
+
+        _notices.Should().BeEmpty();
+        _dialogs.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldNotifyVersionWhoseDialogFailedToShow()
+    {
+        UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(Result(true)));
+        await coordinator.CheckAsync(false, _ => throw new InvalidOperationException("表示できません"));
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+
+        _notices.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(false, "接続できません")]
+    [InlineData(true, "更新チェックがタイムアウトしました。")]
+    public async Task CheckInBackgroundAsync_ShouldLogExceptionAndCheckAgainLater(bool isTimeout, string expected)
+    {
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = Create(_ => ++calls == 1
+            ? Task.FromException<AutoUpdateResult>(isTimeout ? new OperationCanceledException() : new HttpRequestException("接続できません"))
+            : Task.FromResult(Result(true)));
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        (await File.ReadAllTextAsync(Path.Combine(_directory, "winui3.log"))).Should().Contain($"定期の更新チェック中にエラーが発生しました: {expected}");
+        _notices.Should().BeEmpty();
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        _notices.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldNotCheckWhileApplyIsPending()
+    {
+        var applier = new Mock<IUpdateApplier>();
+        applier.SetupGet(a => a.IsPending).Returns(true);
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = Create(
+            _ =>
+            {
+                calls++;
+                return Task.FromResult(Result(true));
+            },
+            applier.Object);
+
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+
+        calls.Should().Be(0);
+        _notices.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldNeitherOverlapNorBlockUserCheck()
+    {
+        var background = new TaskCompletionSource<AutoUpdateResult>();
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = Create(_ => ++calls == 1 ? background.Task : Task.FromResult(Result(true)));
+
+        Task first = coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        calls.Should().Be(1);
+
+        // 定期確認の途中でも、利用者の確認は結果を表示する
+        await coordinator.CheckAsync(true, ShowDialogAsync);
+        _dialogs.Should().ContainSingle();
+
+        background.SetResult(Result(true));
+        await first;
+        _notices.Should().BeEmpty("同じ版はダイアログで知らせている");
+    }
+
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldYieldToUserCheckInProgress()
+    {
+        var background = new TaskCompletionSource<AutoUpdateResult>();
+        var dialog = new TaskCompletionSource<UpdateDialogAction>();
+        var dialogShown = new TaskCompletionSource();
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = Create(_ => ++calls == 1 ? background.Task : Task.FromResult(Result(false)));
+
+        Task first = coordinator.CheckInBackgroundAsync(_notices.Add);
+        Task user = coordinator.CheckAsync(true, _ =>
+        {
+            dialogShown.SetResult();
+            return dialog.Task;
+        });
+        await dialogShown.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        background.SetResult(Result(true));
+        await first;
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+
+        _notices.Should().BeEmpty();
+        calls.Should().Be(2);
+        dialog.SetResult(UpdateDialogAction.Close);
+        await user;
     }
 
     public void Dispose()

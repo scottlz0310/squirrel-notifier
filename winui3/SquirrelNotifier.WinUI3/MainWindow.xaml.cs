@@ -174,7 +174,12 @@ internal sealed partial class MainWindow : Window
             _service.Start,
             () => appWindow.IsVisible,
             message => _trayIconService!.ShowNotification("更新を適用できませんでした", message),
-            () => OnPendingReviewReevaluationRequested(this, EventArgs.Empty)));
+            () => OnPendingReviewReevaluationRequested(this, EventArgs.Empty),
+            () => DispatcherQueue.TryEnqueue(() => _ = _appUpdate!.CheckInBackgroundAsync()),
+            notice => _trayIconService!.ShowNotification(
+                notice.Title,
+                notice.Message,
+                onClick: () => _ = _trayCommandCoordinator!.ExecuteAsync(TrayMenuCommand.CheckForUpdates))));
         _agentExecutionWindowCoordinator = new AgentExecutionWindowCoordinator(
             launch => new AgentExecutionWindowAdapter(
                 new AgentExecutionWindow(

@@ -19,7 +19,9 @@ internal sealed record AppUpdateHost(
     Action StartSubscription,
     Func<bool> IsWindowVisible,
     Action<string> ReportFailure,
-    Action RequestReevaluation);
+    Action RequestReevaluation,
+    Action RequestBackgroundCheck,
+    Action<UpdateNotice> NotifyUpdate);
 
 /// <summary>
 /// 配布方式に合う更新の確認と適用を組み立てて保持する（#569）。
@@ -31,6 +33,8 @@ internal sealed class AppUpdate : IDisposable
     private readonly UpdateCarryOverStore _carryOver;
     private readonly UpdateApplyCoordinator? _apply;
     private readonly HttpClient? _appInstallerClient;
+    private readonly Action<UpdateNotice> _notifyUpdate;
+    private readonly UpdateCheckSchedule _schedule;
 
     public AppUpdate(
         IPackageUpdateAccessor? accessor,
@@ -40,10 +44,14 @@ internal sealed class AppUpdate : IDisposable
         IUrlOpener urlOpener,
         AppUpdateHost host,
         HttpClient? httpClient = null,
-        Func<TimeSpan>? getProcessUptime = null)
+        Func<TimeSpan>? getProcessUptime = null,
+        TimeProvider? timeProvider = null)
     {
+        TimeProvider clock = timeProvider ?? TimeProvider.System;
         _loggingService = loggingService;
         _carryOver = host.CarryOver;
+        _notifyUpdate = host.NotifyUpdate;
+        _schedule = new UpdateCheckSchedule(host.RequestBackgroundCheck, clock);
 
         if (accessor?.AppInstallerUri is not Uri appInstallerUri)
         {
@@ -67,7 +75,7 @@ internal sealed class AppUpdate : IDisposable
             loggingService,
             host.ReportFailure,
             host.RequestReevaluation,
-            TimeProvider.System);
+            clock);
         Check = new UpdateCheckCoordinator(updates.CheckForUpdatesAsync, settingsService, loggingService, urlOpener, applier: _apply);
     }
 
@@ -79,6 +87,10 @@ internal sealed class AppUpdate : IDisposable
         => PackageIdentity.Exists() ? new WindowsPackageUpdateAccessor() : null;
 
     public Task TryApplyAsync() => _apply?.TryApplyAsync() ?? Task.CompletedTask;
+
+    /// <summary>定期確認を行う。<see cref="AppUpdateHost.RequestBackgroundCheck"/> の依頼を受けて UI スレッドで呼ぶ.</summary>
+    /// <returns>確認の完了を表す Task.</returns>
+    public Task CheckInBackgroundAsync() => Check.CheckInBackgroundAsync(_notifyUpdate);
 
     /// <summary>更新の再起動の前に保留していたレビューイベントを取り出す.</summary>
     /// <returns>保留した順のイベント。読めない場合は記録して空.</returns>
@@ -97,6 +109,7 @@ internal sealed class AppUpdate : IDisposable
 
     public void Dispose()
     {
+        _schedule.Dispose();
         _apply?.Dispose();
         _appInstallerClient?.Dispose();
     }

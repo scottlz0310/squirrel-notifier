@@ -129,6 +129,41 @@ public sealed class TrayNotificationCoordinatorTests
         recorder.Logs.Should().ContainSingle().Which.Should().Be("latest log");
     }
 
+    [Fact]
+    public void HandleClick_ShouldRunActionOfLatestNotificationOnly()
+    {
+        NotificationRecorder recorder = new();
+        TrayNotificationCoordinator coordinator = recorder.CreateCoordinator();
+        int clicks = 0;
+        coordinator.HandleClick();
+
+        coordinator.Show(CreateNotification("更新があります") with { OnClick = () => clicks++ });
+        coordinator.HandleClick();
+        coordinator.HandleClick();
+        clicks.Should().Be(2);
+
+        // 別の通知を表示した後のクリックで、前の通知の操作を実行しない
+        coordinator.Show(CreateNotification("レビュー通知"));
+        coordinator.HandleClick();
+        clicks.Should().Be(2);
+    }
+
+    [Fact]
+    public void HandleClick_ShouldIgnoreActionOfNotificationThatFailedToShow()
+    {
+        NotificationRecorder recorder = new()
+        {
+            ThrowOnShow = true,
+        };
+        TrayNotificationCoordinator coordinator = recorder.CreateCoordinator();
+        int clicks = 0;
+
+        coordinator.Show(CreateNotification("更新があります") with { OnClick = () => clicks++ });
+        coordinator.HandleClick();
+
+        clicks.Should().Be(0);
+    }
+
     private static TrayNotificationPresentation CreateNotification(string message)
         => new("Squirrel Notifier", message, NotificationIcon.Error);
 
