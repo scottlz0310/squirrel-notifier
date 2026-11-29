@@ -31,9 +31,10 @@ internal sealed record SubscriptionStatePresentation(
 /// <remarks>状態を持つため、UI スレッドからの利用を前提とする.</remarks>
 internal sealed class SubscriptionStateCoordinator
 {
-    private const string _normalIconFileName = "squirrel-notifier.ico";
+    internal const string NormalIconFileName = "squirrel-notifier.ico";
+    internal const string ApplicationTitle = "Squirrel Notifier";
+
     private const string _errorIconFileName = "squirrel-notifier-error.ico";
-    private const string _applicationTitle = "Squirrel Notifier";
     private const string _stoppedStatusText = "Stopped";
 
     private bool _hasShownErrorBalloon;
@@ -57,8 +58,8 @@ internal sealed class SubscriptionStateCoordinator
             // 状態表示は購読ループの ReportStatus が更新するだけで、停止しても Subscribed. のまま残るため、停止は状態から示す
             string? statusText = state == SubscriptionState.Stopped ? _stoppedStatusText : null;
             return new SubscriptionStatePresentation(
-                _normalIconFileName,
-                _applicationTitle,
+                NormalIconFileName,
+                ApplicationTitle,
                 statusText,
                 false,
                 null,
@@ -84,7 +85,7 @@ internal sealed class SubscriptionStateCoordinator
                 ? lastError
                 : $"接続エラー: {lastError}";
             notification = new TrayNotificationPresentation(
-                _applicationTitle,
+                ApplicationTitle,
                 notificationMessage,
                 NotificationIcon.Error);
             notificationLogMessage = isAuthenticationRequired
@@ -94,7 +95,7 @@ internal sealed class SubscriptionStateCoordinator
 
         return new SubscriptionStatePresentation(
             _errorIconFileName,
-            $"{_applicationTitle} - Error: {lastError}",
+            $"{ApplicationTitle} - Error: {lastError}",
             string.IsNullOrEmpty(lastError) ? null : $"Error: {lastError}",
             isAuthenticationRequired,
             notification,

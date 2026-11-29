@@ -18,6 +18,7 @@ public sealed class AppUpdateTests : IDisposable
     private readonly List<UpdateDialogPresentation> _dialogs = [];
     private SubscriptionState _subscriptionState = SubscriptionState.Running;
     private readonly List<UpdateNotice> _notices = [];
+    private readonly List<string?> _availableVersions = [];
     private bool _isWindowVisible;
 
     [Theory]
@@ -140,7 +141,9 @@ public sealed class AppUpdateTests : IDisposable
 
         _operations.Should().Equal("background-check");
         await update.CheckInBackgroundAsync();
-        _notices.Should().ContainSingle().Which.Message.Should().Contain(usesAppInstaller ? "2.0.0" : "99.0.0");
+        string latest = usesAppInstaller ? "2.0.0" : "99.0.0";
+        _notices.Should().ContainSingle().Which.Message.Should().Contain(latest);
+        _availableVersions.Should().Equal(latest);
     }
 
     // パッケージ版はパッケージの版、それ以外は実行ファイルの版を表示する
@@ -241,7 +244,8 @@ public sealed class AppUpdateTests : IDisposable
             message => _operations.Add($"failure:{message}"),
             () => _operations.Add("reevaluate"),
             () => _operations.Add("background-check"),
-            _notices.Add);
+            _notices.Add,
+            _availableVersions.Add);
 
     private AppUpdate Create(IPackageUpdateAccessor? accessor, string response, TimeProvider? timeProvider = null)
     {

@@ -21,7 +21,8 @@ internal sealed record AppUpdateHost(
     Action<string> ReportFailure,
     Action RequestReevaluation,
     Action RequestBackgroundCheck,
-    Action<UpdateNotice> NotifyUpdate);
+    Action<UpdateNotice> NotifyUpdate,
+    Action<string?> ShowAvailableVersion);
 
 /// <summary>
 /// 配布方式に合う更新の確認と適用を組み立てて保持する（#569）。
@@ -60,7 +61,11 @@ internal sealed class AppUpdate : IDisposable
         if (accessor?.AppInstallerUri is not Uri appInstallerUri)
         {
             Check = new UpdateCheckCoordinator(
-                token => gitHubUpdates.CheckForUpdatesAsync(currentVersion, token), settingsService, loggingService, urlOpener);
+                token => gitHubUpdates.CheckForUpdatesAsync(currentVersion, token),
+                settingsService,
+                loggingService,
+                urlOpener,
+                showAvailableVersion: host.ShowAvailableVersion);
             return;
         }
 
@@ -81,7 +86,13 @@ internal sealed class AppUpdate : IDisposable
             host.ReportFailure,
             host.RequestReevaluation,
             clock);
-        Check = new UpdateCheckCoordinator(updates.CheckForUpdatesAsync, settingsService, loggingService, urlOpener, applier: _apply);
+        Check = new UpdateCheckCoordinator(
+            updates.CheckForUpdatesAsync,
+            settingsService,
+            loggingService,
+            urlOpener,
+            applier: _apply,
+            showAvailableVersion: host.ShowAvailableVersion);
     }
 
     public UpdateCheckCoordinator Check { get; }

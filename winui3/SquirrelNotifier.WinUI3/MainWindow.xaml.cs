@@ -27,6 +27,7 @@ internal sealed partial class MainWindow : Window
     private readonly LoggingService _loggingService;
     private readonly SettingsService _settingsService;
     private readonly AppUpdate _appUpdate;
+    private readonly TrayAppearanceCoordinator _trayAppearance;
     private readonly LogEntryCollectionCoordinator _logEntryCoordinator = new();
     private readonly ReviewEventCollectionCoordinator _reviewEventCollectionCoordinator = new();
     private readonly TrayIconService _trayIconService;
@@ -179,7 +180,8 @@ internal sealed partial class MainWindow : Window
             notice => _trayIconService!.ShowNotification(
                 notice.Title,
                 notice.Message,
-                onClick: () => _ = _trayCommandCoordinator!.ExecuteAsync(TrayMenuCommand.CheckForUpdates))));
+                onClick: () => _ = _trayCommandCoordinator!.ExecuteAsync(TrayMenuCommand.CheckForUpdates)),
+            version => _trayAppearance!.ApplyAvailableVersion(version)));
         AppVersionText.Text = _appUpdate.CurrentVersionText;
         _agentExecutionWindowCoordinator = new AgentExecutionWindowCoordinator(
             launch => new AgentExecutionWindowAdapter(
@@ -285,6 +287,7 @@ internal sealed partial class MainWindow : Window
         _ = RefreshAutoStartStatusAsync();
 
         _trayIconService = new TrayIconService(TrayIcon, _loggingService.WriteAsync);
+        _trayAppearance = new TrayAppearanceCoordinator(_trayIconService.UpdateIcon, _trayIconService.UpdateTooltip);
         _reviewNotificationCoordinator = new ReviewNotificationCoordinator(
             ShowReviewPopup,
             ShowReviewBalloon,
@@ -409,7 +412,7 @@ internal sealed partial class MainWindow : Window
     private async void OnTrayRightClickCommandExecuteRequested(object sender, ExecuteRequestedEventArgs args)
     {
         // 表示のたびに現在の購読状態でメニューを組み直す（#202）
-        TrayMenuCommand? selected = TrayContextMenu.Show(_hwnd, TrayMenuLayout.Build(_service.State));
+        TrayMenuCommand? selected = TrayContextMenu.Show(_hwnd, TrayMenuLayout.Build(_service.State, _appUpdate.Check.AvailableVersion));
 
         await _trayCommandCoordinator.ExecuteAsync(selected);
     }
@@ -472,8 +475,7 @@ internal sealed partial class MainWindow : Window
     {
         _ = _loggingService.WriteAsync(presentation.StateLogMessage);
 
-        _trayIconService.UpdateIcon(presentation.IconFileName);
-        _trayIconService.UpdateTooltip(presentation.Tooltip);
+        _trayAppearance.ApplySubscription(presentation.IconFileName, presentation.Tooltip);
         _trayIconService.ApplyNotification(
             presentation.State,
             presentation.Notification,
