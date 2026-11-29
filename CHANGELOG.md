@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-11-29
+
+MSIX 版のアプリ内の更新まわりと、レビューの二重起動の不具合を直す版です。v0.27.0 からの更新は更新前の版が行うため、適用中の表示は次の更新から出ます。今回の更新では、新しい版を取得している間、ウィンドウが応答しないことがあります。
+
 ### Added
 
 - MSIX パッケージ版で更新を適用している間、開始をトレイ通知で知らせ、適用中であることをウィンドウの見出しとトレイアイコンの説明に表示するようにした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
@@ -19,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 更新の適用に失敗した場合の通知に、同じエラー文が繰り返し表示されることがあった不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 - 更新の適用を始める時点で PR の状態確認などの処理中だったレビューイベントが、再起動後に引き継がれなかった不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 - 更新の適用に失敗した後で引き継ぎファイルを削除できなかった場合に、次の起動で同じレビューイベントを再び処理し得る不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+- PR の状態の確認を待つ間に同じ PR のレビューを起動すると、そのイベントが保留に戻り、後でもう一度自動起動し得る不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 
 ## [0.27.0] - 2026-11-29
 
@@ -739,7 +744,8 @@ v0.6.0 から引き続き未修正です。次回以降で対応します。
 - 開発用ツールセットの Python プロジェクト名を `squirrel-notifier-devtools` に変更
 - トレイ通知のイベント発生時、レビュー URL 開くボタンを（今回のスコープ外のため）一旦削除
 
-[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.1...HEAD
+[0.27.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.25.0...v0.26.0
