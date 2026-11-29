@@ -183,6 +183,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload MSIX evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-msix-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/e2e-distribution/headless/**/msix.json
+            artifacts/e2e-distribution/headless/**/msix-server.log
+            artifacts/e2e-distribution/headless/**/msix-app.log
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload failure artifacts
         if: ${{ always() && steps.distribution_e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
