@@ -57,7 +57,7 @@ function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$Failure) {
 
 # 成果物の検査（Test-E2EArtifacts.ps1）は GUID の形を拒否するため、置き換えてから保存する。
 function Hide-Id([string]$Text) {
-    return $Text -replace '(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', '<redacted-id>'
+    return $Text -replace '(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b', '<redacted-id>'
 }
 
 function Get-InstalledPackage { Get-AppxPackage -Name $packageName }
