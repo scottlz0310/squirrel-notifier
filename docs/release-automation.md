@@ -73,4 +73,4 @@ secret を使う。作成と鍵の更新は [MSIX パッケージ](msix.md#署�
 既定の preview を確認し、明示許可後に `apply: true` を使う。
 
 配布物の構成を変えた後の最初のリリースでは、公開後のタグ SHA、Release の targetCommitish、
-配布物、日本語ノート、latest を確認する。MSIX は、固定 URL の `.appinstaller` からの導入も確認する。
+配布物、日本語ノート、latest を確認する。MSIX は[公開後の確認](msix.md#公開後の確認)の項目を確認する。
