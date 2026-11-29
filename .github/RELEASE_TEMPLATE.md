@@ -9,7 +9,7 @@
 
 <!-- after: 0.26.1 -->
 ### MSIX 版
-MSI 版と MSIX 版は併用できません。MSI 版を使っている場合は、先にアンインストールしてください。
+MSI 版と MSIX 版は併用できません。MSI 版を使っている場合は、アプリを終了してから、先にアンインストールしてください（[乗り換え手順](https://github.com/scottlz0310/squirrel-notifier/blob/main/docs/msix.md#乗り換え)）。
 
 1. `SquirrelNotifier-signing.cer` をダウンロードし、管理者の PowerShell で信頼登録します（マシンごとに 1 回）。
    ```powershell
