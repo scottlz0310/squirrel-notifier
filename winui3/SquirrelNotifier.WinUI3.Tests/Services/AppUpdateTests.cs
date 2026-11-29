@@ -161,6 +161,22 @@ public sealed class AppUpdateTests : IDisposable
         update.CurrentVersionText.Should().Be(expected);
     }
 
+    // 直接導入した MSIX は、パッケージの版がアセンブリの版と違っていても、見出し・ダイアログ・判定がそろう
+    [Theory]
+    [InlineData("v3.4.5", "最新バージョン 3.4.5 を利用中です。")]
+    [InlineData("v3.4.6", "現在 3.4.5 → 最新 3.4.6")]
+    public async Task Check_ShouldCompareReleaseWithPackageVersion(string tag, string expected)
+    {
+        Mock<IPackageUpdateAccessor> accessor = new();
+        accessor.SetupGet(a => a.CurrentVersion).Returns(new Version(3, 4, 5, 0));
+        using AppUpdate update = Create(accessor.Object, $"{{\"tag_name\":\"{tag}\",\"html_url\":\"https://example.com/r\"}}");
+
+        await update.Check.CheckAsync(true, ShowAndCloseAsync);
+
+        update.CurrentVersionText.Should().Be("3.4.5");
+        _dialogs.Should().ContainSingle().Which.Message.Should().Contain(expected);
+    }
+
     [Fact]
     public void TakeCarriedReviews_ShouldLogUnreadableFile()
     {

@@ -25,7 +25,14 @@ internal sealed class AutoUpdateService : IDisposable
     /// <summary>Gets 比較に使う実行中の版.</summary>
     public Version CurrentVersion => _currentVersion;
 
-    public async Task<AutoUpdateResult> CheckForUpdatesAsync(CancellationToken cancellationToken)
+    public Task<AutoUpdateResult> CheckForUpdatesAsync(CancellationToken cancellationToken)
+        => CheckForUpdatesAsync(_currentVersion, cancellationToken);
+
+    /// <summary>実行ファイルの版の代わりに、指定した版を実行中の版として最新リリースと比べる.</summary>
+    /// <param name="currentVersion">実行中の版.</param>
+    /// <param name="cancellationToken">確認を中断するトークン.</param>
+    /// <returns>確認の結果.</returns>
+    public async Task<AutoUpdateResult> CheckForUpdatesAsync(Version currentVersion, CancellationToken cancellationToken)
     {
         const int maxAttempts = 3;
         int delayMs = 1000;
@@ -48,7 +55,7 @@ internal sealed class AutoUpdateService : IDisposable
                 {
                     if (isLastAttempt)
                     {
-                        return await FailAsync($"HTTP {(int)response.StatusCode} ({response.StatusCode})").ConfigureAwait(false);
+                        return await FailAsync(currentVersion, $"HTTP {(int)response.StatusCode} ({response.StatusCode})").ConfigureAwait(false);
                     }
 
                     await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
@@ -62,19 +69,19 @@ internal sealed class AutoUpdateService : IDisposable
                     || !doc.RootElement.TryGetProperty("tag_name", out JsonElement tagElement)
                     || tagElement.ValueKind != JsonValueKind.String)
                 {
-                    return await FailAsync("リリース情報にバージョンタグがありません。").ConfigureAwait(false);
+                    return await FailAsync(currentVersion, "リリース情報にバージョンタグがありません。").ConfigureAwait(false);
                 }
 
                 string? tag = tagElement.GetString();
                 if (string.IsNullOrWhiteSpace(tag))
                 {
-                    return await FailAsync("リリース情報のバージョンタグが空です。").ConfigureAwait(false);
+                    return await FailAsync(currentVersion, "リリース情報のバージョンタグが空です。").ConfigureAwait(false);
                 }
 
                 string rawVersion = tag.TrimStart('v', 'V');
                 if (!Version.TryParse(rawVersion, out Version? latestVersion))
                 {
-                    return await FailAsync("リリース情報のバージョンタグを解析できません。").ConfigureAwait(false);
+                    return await FailAsync(currentVersion, "リリース情報のバージョンタグを解析できません。").ConfigureAwait(false);
                 }
 
                 string releaseUrl = string.Empty;
@@ -84,13 +91,13 @@ internal sealed class AutoUpdateService : IDisposable
                     releaseUrl = htmlUrl.GetString() ?? string.Empty;
                 }
 
-                bool hasUpdate = latestVersion > _currentVersion;
+                bool hasUpdate = latestVersion > currentVersion;
                 if (hasUpdate && !Helpers.UrlValidator.IsHttpOrHttpsAbsoluteUrl(releaseUrl))
                 {
-                    return await FailAsync("リリース情報のダウンロードページ URL が不正です。").ConfigureAwait(false);
+                    return await FailAsync(currentVersion, "リリース情報のダウンロードページ URL が不正です。").ConfigureAwait(false);
                 }
 
-                return new AutoUpdateResult(_currentVersion, latestVersion, hasUpdate, tag, releaseUrl);
+                return new AutoUpdateResult(currentVersion, latestVersion, hasUpdate, tag, releaseUrl);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -100,7 +107,7 @@ internal sealed class AutoUpdateService : IDisposable
             {
                 if (isLastAttempt)
                 {
-                    return await FailAsync(ex.Message).ConfigureAwait(false);
+                    return await FailAsync(currentVersion, ex.Message).ConfigureAwait(false);
                 }
 
                 try
@@ -117,10 +124,10 @@ internal sealed class AutoUpdateService : IDisposable
         }
     }
 
-    private async Task<AutoUpdateResult> FailAsync(string message)
+    private async Task<AutoUpdateResult> FailAsync(Version currentVersion, string message)
     {
         await _loggingService.WriteAsync($"自動更新チェックに失敗しました: {message}").ConfigureAwait(false);
-        return new AutoUpdateResult(_currentVersion, _currentVersion, false, null, string.Empty, message);
+        return new AutoUpdateResult(currentVersion, currentVersion, false, null, string.Empty, message);
     }
 
     public void Dispose()
