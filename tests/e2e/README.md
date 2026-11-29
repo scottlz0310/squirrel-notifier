@@ -34,7 +34,7 @@ retry なしで実行します。scenario ごとに RUNNER_TEMP 配下の専用 
 | subscriber-gateway-contract | 実 subscriber の引数、success、404、401、500、接続拒否の契約 |
 | gateway-auth-flow | `.cmd` / `.bat` 解決、device flow、token cache 後の再購読 |
 | review-event-flow | 購読開始、`enqueue_review`、InitialText / FinalText の重複排除、通知モデル、dummy launcher |
-| distribution-install | 実 publish payload、MSI の build、導入しない展開での版の読み取り、silent install / uninstall、major upgrade、全 payload の SHA256、WinUI 初回起動、cleanup |
+| distribution-install | 実 publish payload、MSI の build、導入しない展開での版の読み取り、silent install / uninstall、major upgrade、全 payload の SHA256、WinUI 初回起動、MSIX の署名・導入・起動・削除、cleanup |
 
 fixture の dummy executable は codex.exe という名前で build されます。ParsedFromOutput
 scenario では一時 PATH から codex として解決し、それ以外では絶対パスで起動します。
@@ -78,6 +78,16 @@ headless 境界は #307、#222、#223 のスコープです。`distribution-inst
 MSIX 版との排他（#569）も同じ MSI で確認します。MSIX 版のパッケージ別フォルダを試験用に作り、
 新規導入が併用できない理由で中止されること、導入済みの更新と削除が通ることを検証します。
 作ったフォルダは試験の後に削除します。MSIX 版を導入した環境では実行できません。
+
+MSIX は、MSI の検証の後に `Invoke-MsixE2E.ps1` で確認します（#569）。使い捨ての証明書を作り、公開の工程と同じ
+`Complete-ReleasePackage.ps1` と `Assert-ReleaseMsix.ps1` で署名と検証をしてから、loopback の HTTP サーバー
+（`Start-LocalPackageServer.ps1`）の `.appinstaller` から導入します。版、全 payload の SHA256、記録される
+配信先、パッケージ版の起動、データが仮想化されないこと、起動中の削除でプロセスとパッケージ別フォルダが消え
+データが残ることを確認し、証明書の信頼登録とデータは試験の後に削除します。管理者権限が必要で、
+Squirrel Notifier のパッケージやデータがある環境では開始しません。署名のタイムスタンプは外部のサーバーから
+取得するため、そのサーバーに到達できないと失敗します。後始末は試験が作成・導入・起動したものに限り、
+開始の確認の後にほかで作られたデータ、パッケージ、プロセスは残します（`scripts/Invoke-MsixE2E.Tests.ps1`）。署名の鍵（`msix-signing` の secret）、GitHub の固定
+URL からの取得、版をまたぐ更新は対象外で、[公開後の確認](../../docs/msix.md#公開後の確認)で扱います。
 
 更新部分だけを既存インストールがある開発 PC で実行する場合:
 

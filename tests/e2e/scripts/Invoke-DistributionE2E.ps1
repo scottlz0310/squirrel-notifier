@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    実 publish payload と MSI の build・install・uninstall を検証します。
+    実 publish payload と、MSI の build・install・uninstall、MSIX の署名・導入・起動・削除を検証します。
 #>
 [CmdletBinding()]
 param(
@@ -672,6 +672,18 @@ try {
     Assert-MsiUninstalled
     Write-Phase 'MSI silent uninstall の検証が完了しました。'
     $msiInstallAttempted = $false
+
+    # MSIX は MSI を削除した後に確認する（2 つは併用できない）。署名には使い捨ての鍵を使う。
+    Write-Phase 'MSIX の署名、導入、起動、削除の検証を開始します。'
+    Invoke-ExternalCommand `
+        -FilePath 'pwsh' `
+        -Arguments @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Invoke-MsixE2E.ps1'),
+            '-PublishDirectory', $publishDirectory, '-MsiPath', $msiPath, '-RunRoot', $runRootFullPath,
+            '-ArtifactsDirectory', $artifactsFullPath) `
+        -Label 'MSIX E2E' `
+        -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
+    $assertions.Add('使い捨ての鍵で署名した MSIX を .appinstaller から導入し、全 payload・WinUI 起動・削除後の設定保持を確認した。')
+    Write-Phase 'MSIX の検証が完了しました。'
 }
 catch [DistributionE2EException] {
     $failureCategory = $_.Exception.Category

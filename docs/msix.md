@@ -123,6 +123,26 @@ Release に添付するファイルは次のとおりです。
 
 `.appinstaller` の自身の URI は `releases/latest/download/SquirrelNotifier.appinstaller` で、導入したマシンはこの URI を記録します。`MainPackage` の URI は、その版のタグの MSIX を指します。適用は利用者がアプリで選んだ場合だけ行うため、`UpdateSettings`（OS の自動更新）は指定しません。
 
+## 公開後の確認
+
+配布 E2E は使い捨ての鍵と手元の配信先で確認するため、次は公開したリリースで確認します。実デスクトップの
+ランブックは、常駐中の MSI 版と併用できないため、MSIX 版を対象にしません。結果は
+[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569) に記録します。確認には、Smart App Control が
+オフで、MSI 版がないマシンを使います。
+
+最初に MSIX を添付したリリース:
+
+- [ ] Release に MSI、MSIX、`.appinstaller`、公開証明書、`checksums-x64.txt` の 5 件があり、latest がその版を指す
+- [ ] 公開証明書を信頼登録し、固定 URL の `.appinstaller` を指定して導入、起動できる
+- [ ] `review-status.json` と `statusline-summary.json` を、パッケージ外のプロセスから読める
+- [ ] 設定画面で自動起動を有効にすると、ログオン時にトレイへ常駐する
+- [ ] パッケージ版から reviewer を起動し、完了まで確認できる
+- [ ] MSI 版を使っていたマシンで、[乗り換え](#msi-版から-msix-版へ)の手順で移れる
+
+その次のリリース:
+
+- [ ] 前の版の MSIX 版が常駐中に更新を通知し、「更新して再起動」で新版になる（再インストールは不要）
+
 ## 署名証明書
 
 配布する MSIX は、自己署名のコード署名証明書（CA ではない末端の証明書、件名はマニフェストの Publisher）で署名します。有効期限は 3 年で、署名にはタイムスタンプを付けます。秘密鍵は GitHub の Environment `msix-signing`（`main` ブランチ限定）の secret にだけ置き、リポジトリや手元のファイルには残しません。公開証明書は `winui3/SquirrelNotifier.Msix/SquirrelNotifier-signing.cer` としてコミットします。
