@@ -493,6 +493,50 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
         _availableVersions.Should().Equal("2.0.0", null);
     }
 
+    // 先に始めた定期確認の応答が後の手動確認より遅れても、新しい結果を上書きせず、古い版を通知しない
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CheckInBackgroundAsync_ShouldIgnoreResultOlderThanUserCheck(bool staleHasUpdate)
+    {
+        var background = new TaskCompletionSource<AutoUpdateResult>();
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = new(
+            _ => ++calls == 1 ? background.Task : Task.FromResult(Result(true)),
+            _settings,
+            _logging,
+            _urlOpener.Object,
+            showAvailableVersion: _availableVersions.Add);
+        Task first = coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckAsync(true, ShowDialogAsync);
+
+        background.SetResult(Result(staleHasUpdate) with { LatestVersion = new Version(1, 5, 0), Tag = "v1.5.0" });
+        await first;
+
+        coordinator.AvailableVersion.Should().Be("2.0.0");
+        _availableVersions.Should().Equal("2.0.0");
+        _notices.Should().BeEmpty();
+    }
+
+    // 後の手動確認が失敗した場合は、先に始めた定期確認の結果を使う
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldUseResultWhenLaterUserCheckFailed()
+    {
+        var background = new TaskCompletionSource<AutoUpdateResult>();
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = Create(_ => ++calls == 1
+            ? background.Task
+            : Task.FromResult(Result(false) with { ErrorMessage = "HTTP 503" }));
+        Task first = coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckAsync(true, ShowDialogAsync);
+
+        background.SetResult(Result(true));
+        await first;
+
+        coordinator.AvailableVersion.Should().Be("2.0.0");
+        _notices.Should().ContainSingle();
+    }
+
     public void Dispose()
     {
         Directory.Delete(_directory, recursive: true);

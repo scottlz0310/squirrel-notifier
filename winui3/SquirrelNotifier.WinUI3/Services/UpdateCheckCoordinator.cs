@@ -57,6 +57,10 @@ internal sealed class UpdateCheckCoordinator(
     private bool _isChecking;
     private bool _isBackgroundChecking;
 
+    // 確認を始めた順の番号と、結果を反映した確認の番号。定期確認と利用者の確認は重なる
+    private int _startedFetches;
+    private int _appliedFetch;
+
     /// <summary>Gets スキップしていない新しい版。無い場合と、まだ確認していない場合は null.</summary>
     public string? AvailableVersion { get; private set; }
 
@@ -108,10 +112,10 @@ internal sealed class UpdateCheckCoordinator(
         _isBackgroundChecking = true;
         try
         {
-            AutoUpdateResult result = await FetchAsync();
+            (AutoUpdateResult result, bool isSuperseded) = await FetchAsync();
 
-            // 確認の間に利用者の確認が始まった場合は、そちらのダイアログに任せる
-            if (_isChecking || applier is { IsPending: true }
+            // 確認の間に利用者の確認が始まった場合は、そちらのダイアログに任せる。終わっていた場合も古い結果は使わない
+            if (isSuperseded || _isChecking || applier is { IsPending: true }
                 || result.ErrorMessage is not null || !result.HasUpdate || IsSkipped(result)
                 || !_announcedVersions.Add(GetVersionKey(result)))
             {
@@ -170,7 +174,7 @@ internal sealed class UpdateCheckCoordinator(
             return null;
         }
 
-        AutoUpdateResult result = await FetchAsync();
+        (AutoUpdateResult result, _) = await FetchAsync();
 
         if (result.ErrorMessage is not null)
         {
@@ -228,18 +232,23 @@ internal sealed class UpdateCheckCoordinator(
         return null;
     }
 
-    private async Task<AutoUpdateResult> FetchAsync()
+    // IsSuperseded は、後から始めた確認の結果が先に反映されたことを表す
+    private async Task<(AutoUpdateResult Result, bool IsSuperseded)> FetchAsync()
     {
+        int fetch = ++_startedFetches;
         using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(10));
         AutoUpdateResult result = await checkAsync(cts.Token);
 
+        bool isSuperseded = fetch < _appliedFetch;
+
         // 確認に失敗した場合は、直前に分かった状態を残す
-        if (result.ErrorMessage is null)
+        if (!isSuperseded && result.ErrorMessage is null)
         {
+            _appliedFetch = fetch;
             SetAvailableVersion(result.HasUpdate && !IsSkipped(result) ? AppVersionFormatter.Format(result.LatestVersion) : null);
         }
 
-        return result;
+        return (result, isSuperseded);
     }
 
     private void SetAvailableVersion(string? version)
