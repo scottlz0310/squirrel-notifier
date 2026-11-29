@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- セットアップ ZIP（`SquirrelNotifier-Setup-<version>-x64.zip`）の配布と、同梱していた `install` / `uninstall` / `create-shortcuts` のスクリプトを廃止した。配布は MSI を使う。ZIP で導入した環境は、アプリを終了して展開フォルダの `uninstall.cmd -KeepSettings` を実行し、フォルダを削除してから MSI をインストールする（設定は引き継がれる。[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+- セットアップ ZIP（`SquirrelNotifier-Setup-<version>-x64.zip`）の配布と、同梱していた `install` / `uninstall` / `create-shortcuts` のスクリプトを廃止した。配布は MSI を使う。ZIP で導入した環境は、アプリを終了して展開フォルダの `uninstall.cmd -KeepSettings` を実行し、フォルダを削除してから MSI をインストールする。`create-shortcuts.cmd` で作ったショートカットは手動で削除する（設定は引き継がれる。[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 
 ### Fixed
 

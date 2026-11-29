@@ -10,6 +10,8 @@
 ### 以前のセットアップ Zip を使っている場合
 セットアップ Zip の配布は終了しました。アプリを終了し、展開したフォルダで `uninstall.cmd -KeepSettings` を実行してからフォルダを削除し、MSI をインストールしてください。設定は引き継がれます。
 
+`create-shortcuts.cmd` で作ったショートカットは残ります。スタートメニュー（`%AppData%\Microsoft\Windows\Start Menu\Programs` の直下）とデスクトップの、展開先を指す `Squirrel Notifier.lnk` を削除し、MSI が作るスタートメニューの「Squirrel Notifier」フォルダの項目から起動してください。
+
 ---
 
 ## 前提条件

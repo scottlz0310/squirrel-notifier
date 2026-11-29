@@ -87,7 +87,8 @@ Windows の「設定 > アプリ > インストールされているアプリ」
 
 1. アプリを終了します。
 2. Zip を展開したフォルダで `uninstall.cmd -KeepSettings` を実行し、自動起動タスクを解除します。
-3. 展開したフォルダを削除して、MSI をインストールします。
+3. `create-shortcuts.cmd` でショートカットを作った場合は、展開先を指す `Squirrel Notifier.lnk` を削除します。場所はスタートメニュー（`%AppData%\Microsoft\Windows\Start Menu\Programs` の直下）と、`-Desktop` を指定した場合のデスクトップです。
+4. 展開したフォルダを削除して、MSI をインストールします。以降は、MSI が作るスタートメニューの「Squirrel Notifier」フォルダの項目から起動します。
 
 ### 手動起動
 
