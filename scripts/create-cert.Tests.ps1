@@ -24,6 +24,7 @@ Describe 'MSIX の署名証明書の準備' {
         $global:SigningTest = @{
             Exists = $false; Custom = 'true'; Policies = @(); Secrets = @(); Fail = ''
             PoliciesAfterCertificate = $null
+            StartDuringRegistration = $false; Nested = ''; ScriptPath = ''; CertificatePath = ''
             Calls = [System.Collections.Generic.List[string]]::new()
             Stored = @{}; Removed = [System.Collections.Generic.List[string]]::new(); Certificate = $null
         }
@@ -34,7 +35,17 @@ Describe 'MSIX の署名証明書の準備' {
             $global:LASTEXITCODE = 0
             if ($state.Fail -and $line -like $state.Fail) { $global:LASTEXITCODE = 1; return 'gh: Server Error (HTTP 500)' }
             if ($line -like 'repo view*') { return 'owner/repo' }
-            if ($line -like 'secret set *') { $state.Stored[$Arguments[2]] = $InputValue; return }
+            if ($line -like 'secret set *') {
+                $state.Stored[$Arguments[2]] = $InputValue
+                # 登録の直後に、別の実行が始まる順序を再現する
+                if ($state.StartDuringRegistration) {
+                    $state.StartDuringRegistration = $false
+                    try { & $state.ScriptPath -CertificatePath $state.CertificatePath -Force 6> $null }
+                    catch { $state.Nested = $_.Exception.Message }
+                    $global:LASTEXITCODE = 0
+                }
+                return
+            }
             if ($line -like 'secret list*') { return $state.Secrets }
             if ($line -like 'api --method PUT*') { $state.Exists = $true; $state.Custom = 'true'; return }
             if ($line -like 'api --method POST*') { $state.Policies = @("branch`tmain"); return }
@@ -91,17 +102,14 @@ Describe 'MSIX の署名証明書の準備' {
         $output | Should -Not -BeLike "*$($state.Stored['MSIX_SIGNING_PFX'])*"
     }
 
-    It '制限済みの Environment は変更せず、名前を指定して調べる: <Name>' -ForEach @(
-        @{ Name = 'msix-signing' }
-        @{ Name = 'MSIX-SIGNING' }
-    ) {
+    It '制限済みの Environment は変更せず、名前を指定して調べる' {
         $global:SigningTest.Exists = $true
         $global:SigningTest.Policies = @("branch`tmain")
 
-        & $script:ScriptPath -Repository 'owner/repo' -Environment $Name -CertificatePath $script:Cer 6> $null
+        & $script:ScriptPath -Repository 'owner/repo' -CertificatePath $script:Cer 6> $null
 
         @($global:SigningTest.Calls | Where-Object { $_ -like 'api --method*' }) | Should -BeNullOrEmpty
-        $global:SigningTest.Calls | Should -Contain "api repos/owner/repo/environments/$Name --jq .deployment_branch_policy.custom_branch_policies"
+        $global:SigningTest.Calls | Should -Contain 'api repos/owner/repo/environments/msix-signing --jq .deployment_branch_policy.custom_branch_policies'
         @($global:SigningTest.Calls | Where-Object { $_ -like 'api --paginate *deployment-branch-policies*' }).Count | Should -Be 2
         $global:SigningTest.Stored.Count | Should -Be 1
     }
@@ -125,12 +133,38 @@ Describe 'MSIX の署名証明書の準備' {
         $global:SigningTest.Stored.Count | Should -Be 0
     }
 
-    It 'Environment の名前は API のパスでエンコードし、secret には元の名前を使う' {
-        & $script:ScriptPath -Environment 'msix signing#1' -CertificatePath $script:Cer 6> $null
+    It '登録先の Environment とブランチは引数で変えられない: <Name>' -ForEach @(
+        @{ Name = 'Environment' }
+        @{ Name = 'Branch' }
+    ) {
+        (Get-Command $script:ScriptPath).Parameters.Keys | Should -Not -Contain $Name
+    }
 
-        $calls = $global:SigningTest.Calls
-        @($calls | Where-Object { $_ -like 'api *' -and $_ -notlike '*repos/owner/repo/environments/msix%20signing%231*' }) | Should -BeNullOrEmpty
-        $calls | Should -Contain 'secret set MSIX_SIGNING_PFX --env msix signing#1 --repo owner/repo'
+    It '切り替えの途中に同じ出力先で始まった実行は、何も変えずに停止する' {
+        Set-ExistingSetup
+        $global:SigningTest.ScriptPath = $script:ScriptPath
+        $global:SigningTest.CertificatePath = $script:Cer
+        $global:SigningTest.StartDuringRegistration = $true
+
+        & $script:ScriptPath -CertificatePath $script:Cer -Force 6> $null
+
+        $global:SigningTest.Nested | Should -BeLike '*別の実行があります*'
+        Should -Invoke New-SelfSignedCertificate -Times 1 -Exactly
+        @($global:SigningTest.Calls | Where-Object { $_ -like 'secret set *' }).Count | Should -Be 1
+        Get-Content -LiteralPath $script:Cer | Should -Be 'public certificate'
+        # ロックは終了時に消え、次の実行を妨げない
+        @(Get-ChildItem -LiteralPath $script:Directory).Count | Should -Be 1
+        & $script:ScriptPath -CertificatePath $script:Cer -Force 6> $null
+    }
+
+    It '失敗した実行もロックを残さない' {
+        Set-ExistingSetup
+        $global:SigningTest.Fail = 'secret list*'
+        { & $script:ScriptPath -CertificatePath $script:Cer -Force } | Should -Throw '*secret の一覧を取得できません*'
+
+        $global:SigningTest.Fail = ''
+        & $script:ScriptPath -CertificatePath $script:Cer -Force 6> $null
+        @(Get-ChildItem -LiteralPath $script:Directory).Count | Should -Be 1
     }
 
     It '公開証明書があれば -Force なしでは何もしない' {
