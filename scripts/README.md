@@ -13,7 +13,7 @@
 ## その他
 - `scripts/setup-dev.ps1`: 初回セットアップ（pre-commit インストール、NuGet 復元など）。
 - `Build-ReleasePackage.ps1`: publish、MSI、未署名の MSIX を生成します。
-- `Complete-ReleasePackage.ps1`: 公開の工程で MSIX に署名し、`.appinstaller`、公開証明書、checksum をそろえます。`Invoke-MsixSigning.ps1`（署名鍵と公開証明書の一致の検査と署名）、`Add-SigningCertificate.ps1`、`Assert-MsixSignature.ps1`、`Get-AppInstallerContent.ps1`、`Get-ReleaseAssetNames.ps1`（添付するファイル名）を使います。
+- `Complete-ReleasePackage.ps1`: 公開の工程で MSIX に署名し、`.appinstaller`、公開証明書、checksum をそろえます。`Invoke-MsixSigning.ps1`（署名鍵と公開証明書の一致の検査と署名）、`Add-SigningCertificate.ps1`、`Assert-MsixSignature.ps1`、`Add-TrustedPeopleCertificate.ps1`（検証の間だけの信頼登録）、`Get-AppInstallerContent.ps1`、`Get-ReleaseAssetNames.ps1`（添付するファイル名）を使います。
 - `Assert-ReleaseMsix.ps1`: 配布する MSIX、公開証明書、`.appinstaller` を公開前に検証します。
 - `Get-MsiPayloadProductVersion.ps1`: MSI を導入せずに展開し、中の実行ファイルの ProductVersion を読みます。公開前の検証と配布 E2E が使います。
 - `Assert-CiChecksPassed.ps1`: 指定コミットで CI の必須ジョブ（GitHub Actions の check run）が成功していることを確認します。`publish-release.yml` の `verify-ci` が finalize 前に使います。

@@ -6,6 +6,7 @@
   - バージョン見出し直下の自由文（任意）を導入文として扱う
   - ### セクション名を日本語へマップし `## 変更内容` 配下にまとめる
   - .github/RELEASE_TEMPLATE.md（インストール手順・前提条件）を {{VERSION}} 差し込みで付与
+    （`<!-- after: x.y.z -->` から `<!-- /after -->` までは、x.y.z より後の版だけに載せる）
   - 前バージョンは semver 上「対象より小さい中の最大」を採用（無ければ compare リンク省略）
 .EXAMPLE
   ./scripts/extract-release-notes.ps1 -Version 0.1.3
@@ -102,7 +103,13 @@ $parts.Add("## 変更内容")
 $parts.Add($sections)
 
 if (Test-Path -LiteralPath $TemplatePath) {
-    $footer = (Get-Content -LiteralPath $TemplatePath -Raw).Replace("{{VERSION}}", $Version).Trim()
+    # 過去の版へ本文を再適用しても、その版に無い配布物を案内しないようにする。
+    $template = [regex]::Replace(
+        (Get-Content -LiteralPath $TemplatePath -Raw),
+        '(?ms)^<!-- after: (\d+\.\d+\.\d+) -->\r?\n(.*?)^<!-- /after -->\r?\n?',
+        { param($block) if ($target -gt [version]$block.Groups[1].Value) { $block.Groups[2].Value } else { '' } })
+    if ($template -match '<!--\s*/?after\b') { throw "テンプレートの after の区切りが対応していません: $TemplatePath" }
+    $footer = $template.Replace("{{VERSION}}", $Version).Trim()
     if ($footer) { $parts.Add($footer) }
 }
 

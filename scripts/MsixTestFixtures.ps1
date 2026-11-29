@@ -33,9 +33,10 @@ function New-TestSigningCertificate {
     finally { $rsa.Dispose() }
 }
 
-function New-TestSignature([string]$Thumbprint, [string]$Status = 'UnknownError', [bool]$Timestamped = $true) {
+function New-TestSignature([string]$Thumbprint, [string]$Status = 'Valid', [bool]$Timestamped = $true) {
     return [pscustomobject]@{
         Status                 = $Status
+        StatusMessage          = "$Status message"
         SignerCertificate      = if ($Thumbprint) { [pscustomobject]@{ Thumbprint = $Thumbprint } } else { $null }
         TimeStamperCertificate = if ($Timestamped) { [pscustomobject]@{ Subject = 'timestamp' } } else { $null }
     }

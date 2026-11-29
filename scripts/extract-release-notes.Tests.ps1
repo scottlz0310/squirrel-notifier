@@ -87,4 +87,52 @@ Describe 'extract-release-notes' {
         $r | Should -Not -Match '(?m)^\[3\.1\.0\]:'
         $r | Should -Not -Match '(?m)^\[Unreleased\]:'
     }
+
+    It 'after で区切った案内は、指定より後の版だけに載せる: <Version>' -ForEach @(
+        @{ Version = '0.1.0'; Included = $false }
+        @{ Version = '0.1.2'; Included = $false }
+        @{ Version = '0.1.3'; Included = $true }
+    ) {
+        $template = Join-Path $script:WorkDir 'TEMPLATE-after.md'
+        Set-Content -LiteralPath $template -Value "共通`n<!-- after: 0.1.2 -->`n新しい配布物 {{VERSION}}`n<!-- /after -->`n末尾"
+        $out = Join-Path $script:WorkDir "after-$Version.md"
+
+        & $script:ScriptPath -Version $Version -ChangelogPath $script:ChangelogPath -TemplatePath $template -OutPath $out 6> $null
+
+        $r = Get-Content -LiteralPath $out -Raw
+        $r | Should -Match '共通'
+        $r | Should -Match '末尾'
+        $r.Contains("新しい配布物 $Version") | Should -Be $Included
+        $r | Should -Not -Match '<!--'
+    }
+
+    It 'after の区切りが対応しないテンプレートを拒否する: <Case>' -ForEach @(
+        @{ Case = '閉じていない'; Body = "<!-- after: 0.1.2 -->`n本文" }
+        @{ Case = '開いていない'; Body = "本文`n<!-- /after -->" }
+        @{ Case = '版の形式が違う'; Body = "<!-- after: v0.1 -->`n本文`n<!-- /after -->" }
+    ) {
+        $template = Join-Path $script:WorkDir 'TEMPLATE-broken.md'
+        Set-Content -LiteralPath $template -Value $Body
+
+        { & $script:ScriptPath -Version '0.1.3' -ChangelogPath $script:ChangelogPath -TemplatePath $template -OutPath (Join-Path $script:WorkDir 'broken.md') } |
+            Should -Throw '*区切りが対応していません*'
+    }
+
+    It 'リポジトリのテンプレートは、MSIX の案内を 0.26.1 より後の版だけに載せる: <Version>' -ForEach @(
+        @{ Version = '0.26.1'; Included = $false }
+        @{ Version = '0.26.2'; Included = $true }
+    ) {
+        $changelog = Join-Path $script:WorkDir 'CHANGELOG-template.md'
+        Set-Content -LiteralPath $changelog -Value "## [$Version] - 2026-01-01`n`n### Added`n- 項目"
+        $out = Join-Path $script:WorkDir "template-$Version.md"
+
+        & $script:ScriptPath -Version $Version -ChangelogPath $changelog -OutPath $out `
+            -TemplatePath (Join-Path $PSScriptRoot '../.github/RELEASE_TEMPLATE.md') 6> $null
+
+        $r = Get-Content -LiteralPath $out -Raw
+        $r | Should -Match "SquirrelNotifier-Setup-$([regex]::Escape($Version))-x64\.msi"
+        $r | Should -Match '前提条件'
+        $r.Contains('SquirrelNotifier.appinstaller') | Should -Be $Included
+        $r.Contains('SquirrelNotifier-signing.cer') | Should -Be $Included
+    }
 }

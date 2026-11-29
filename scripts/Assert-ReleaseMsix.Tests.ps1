@@ -43,6 +43,8 @@ Describe '配布する MSIX の検証' {
         $script:AppInstaller = Join-Path $script:Directory 'SquirrelNotifier.appinstaller'
         [IO.File]::WriteAllText($script:AppInstaller, (Get-AppInstallerContent -Version '1.2.3' -ReleaseBaseUri 'https://github.com/owner/repo/releases'))
         $global:ReleaseMsixTestThumbprint = $script:Key.Thumbprint
+        Mock Add-TrustedPeopleCertificate { $true }
+        Mock Remove-TrustedPeopleCertificate { }
         Mock Get-AuthenticodeSignature { New-TestSignature $global:ReleaseMsixTestThumbprint }
 
         function Invoke-Assert([string]$ProductVersion = $script:ProductVersion) {

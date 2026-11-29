@@ -29,6 +29,8 @@ $global:LASTEXITCODE = $global:MsixSigningTest.ExitCode
         }
         Mock Add-SigningCertificate { $global:MsixSigningTest.Added.Add($Certificate.Thumbprint) }
         Mock Remove-CertificateWithKey { $global:MsixSigningTest.Removed.Add($Thumbprint) }
+        Mock Add-TrustedPeopleCertificate { $true }
+        Mock Remove-TrustedPeopleCertificate { }
         Mock Get-AuthenticodeSignature { $global:MsixSigningTest.Signature }
 
         function Invoke-Sign([string]$Pfx = $script:Key.PfxBase64, [string]$Publisher = 'CN=scottlz0310') {
@@ -77,6 +79,7 @@ $global:LASTEXITCODE = $global:MsixSigningTest.ExitCode
 
     It '署名の結果が合わなければ失敗する: <Case>' -ForEach @(
         @{ Case = 'tampered'; Message = '*署名が不正です: HashMismatch*' }
+        @{ Case = 'unverified'; Message = '*署名が不正です: UnknownError*' }
         @{ Case = 'unsigned'; Message = '*署名が不正です: NotSigned*' }
         @{ Case = 'signer'; Message = '*署名者が公開証明書と一致しません*' }
         @{ Case = 'no-signer'; Message = '*署名者が公開証明書と一致しません*' }
@@ -85,6 +88,7 @@ $global:LASTEXITCODE = $global:MsixSigningTest.ExitCode
         $thumbprint = $script:Key.Thumbprint
         $global:MsixSigningTest.Signature = switch ($Case) {
             'tampered' { New-TestSignature $thumbprint 'HashMismatch' }
+            'unverified' { New-TestSignature $thumbprint 'UnknownError' }
             'unsigned' { New-TestSignature '' 'NotSigned' $false }
             'signer' { New-TestSignature ('0' * 40) }
             'no-signer' { New-TestSignature '' }

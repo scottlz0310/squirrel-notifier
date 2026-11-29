@@ -2,6 +2,7 @@ BeforeAll {
     function Get-AuthenticodeSignature { param($LiteralPath) }
     $script:ScriptPath = Join-Path $PSScriptRoot 'Complete-ReleasePackage.ps1'
     . (Join-Path $PSScriptRoot 'Add-SigningCertificate.ps1')
+    . (Join-Path $PSScriptRoot 'Add-TrustedPeopleCertificate.ps1')
     . (Join-Path $PSScriptRoot 'Remove-CertificateWithKey.ps1')
     . (Join-Path $PSScriptRoot 'Assert-ReleasePackageFiles.ps1')
     . (Join-Path $PSScriptRoot 'MsixTestFixtures.ps1')
@@ -28,6 +29,8 @@ Describe '配布物の署名と仕上げ' {
         $global:CompletePackageTest = @{ Thumbprint = $script:Key.Thumbprint }
         Mock Add-SigningCertificate { }
         Mock Remove-CertificateWithKey { }
+        Mock Add-TrustedPeopleCertificate { $true }
+        Mock Remove-TrustedPeopleCertificate { }
         Mock Get-AuthenticodeSignature { New-TestSignature $global:CompletePackageTest.Thumbprint }
         $script:Arguments = @{
             Directory = $script:Directory; Version = '1.2.3'; Repository = 'owner/repo'

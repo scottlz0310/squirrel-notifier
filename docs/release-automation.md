@@ -49,7 +49,9 @@ secret を使う。作成と鍵の更新は [MSIX パッケージ](msix.md#署�
 4. 3 の確認がそろったら、Environment `msix-signing` の署名ジョブが `Complete-ReleasePackage.ps1` で
    MSIX に署名し、`.appinstaller`、公開証明書、checksum をそろえる。署名の鍵がコミットされた
    公開証明書と一致しなければ停止する（[MSIX パッケージ](msix.md#公開と配信)）。
-5. `extract-release-notes.ps1` が CHANGELOG と RELEASE_TEMPLATE を合成する。
+5. `extract-release-notes.ps1` が CHANGELOG と RELEASE_TEMPLATE を合成する。テンプレートの
+   `<!-- after: x.y.z -->` から `<!-- /after -->` までは、x.y.z より後の版だけに載せる（過去の版の本文を
+   再適用しても、その版に無い配布物を案内しない）。
    固定 SHA の draft であることを確認し、配布物と日本語ノートを添付する。
 6. draft から配布物をダウンロードし、ノート一致、配布物の SHA256、
    MSI の ProductVersion と同一版の MajorUpgrade、更新時だけ Costing 前に適用するファイル選択規則とタスク保持条件、MSI の中の EXE の `X.Y.Z+<対象 SHA>`（`msiexec /a` で展開して読む）を検証する。

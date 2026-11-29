@@ -80,6 +80,7 @@ Add-AppxPackage .\SquirrelNotifier-<版>-x64.msix
 2. CI とランブックの確認が済んだ後、署名のジョブが `Complete-ReleasePackage.ps1` を実行します。署名の鍵を使えるのはこのジョブだけで、依存の復元やビルドはしません。
    - 鍵の拇印がコミットされた公開証明書と一致し、件名がマニフェストの Publisher と一致し、有効期間内の場合だけ署名します。それ以外は公開を止めます。
    - 実行環境の Windows SDK の `signtool` で署名し、タイムスタンプを付けます。鍵は署名の間だけ証明書ストアに置きます。
+   - 署名の検証（署名のジョブと、公開前の確認）は、公開証明書をその実行環境の `LocalMachine\TrustedPeople` へ一時的に登録し、状態が `Valid` の場合だけ合格します。管理者権限が要ります。
 3. `.appinstaller`、公開証明書、checksum をそろえて draft に添付します。
 4. draft から取得し直して、checksum、署名者とタイムスタンプ、MSIX の識別子と版、中の実行ファイルの ProductVersion（対象 SHA を含む）、公開証明書、`.appinstaller` の内容を確認してから公開します。
 
