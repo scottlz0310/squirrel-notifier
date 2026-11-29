@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-29
+
 ### Added
 
 - MSIX パッケージを生成する `scripts/Build-MsixPackage.ps1` とマニフェストを追加した。`%LocalAppData%\SquirrelNotifier` は仮想化から除外し、公開契約のファイルをパッケージ外から読めるようにする（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
@@ -30,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- セットアップ ZIP（`SquirrelNotifier-Setup-<version>-x64.zip`）の配布と、同梱していた `install` / `uninstall` / `create-shortcuts` のスクリプトを廃止した。配布は MSI を使う。ZIP で導入した環境は、アプリを終了して展開フォルダの `uninstall.cmd -KeepSettings` を実行し、フォルダを削除してから MSI をインストールする。`create-shortcuts.cmd` で作ったショートカットは手動で削除する（設定は引き継がれる。[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+- セットアップ ZIP（`SquirrelNotifier-Setup-<version>-x64.zip`）の配布と、同梱していた `install` / `uninstall` / `create-shortcuts` のスクリプトを廃止した。配布は MSI と MSIX の 2 方式にする。ZIP で導入した環境は、アプリを終了して展開フォルダの `uninstall.cmd -KeepSettings` を実行し、フォルダを削除してから MSI をインストールする。`create-shortcuts.cmd` で作ったショートカットは手動で削除する（設定は引き継がれる。[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 
 ### Fixed
 
@@ -726,7 +728,8 @@ v0.6.0 から引き続き未修正です。次回以降で対応します。
 - 開発用ツールセットの Python プロジェクト名を `squirrel-notifier-devtools` に変更
 - トレイ通知のイベント発生時、レビュー URL 開くボタンを（今回のスコープ外のため）一旦削除
 
-[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.1...HEAD
+[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.24.0...v0.25.0
