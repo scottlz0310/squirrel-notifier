@@ -12,12 +12,15 @@ namespace SquirrelNotifier.WinUI3.Tests.Services;
 // 受信 → CI の確認中 → 別経路で起動して終了 → 更新の適用の保存 → 再起動後の引き継ぎ、を実際の部品をつないで通す（#569）
 public sealed class UpdateCarryOverPipelineTests : IDisposable
 {
+    // 修正が失われると CI の応答待ちで止まるため、待ちは時間で打ち切って失敗にする
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(5);
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"UpdateCarryOverPipelineTests_{Guid.NewGuid():N}");
     private readonly PendingReviewStartQueue _pendingQueue = new();
     private readonly AutoPauseResumeScheduler _resumeScheduler = new();
     private readonly CiSettleTestClock _ciClock = new(new DateTimeOffset(2026, 10, 1, 1, 0, 0, TimeSpan.Zero));
     private readonly ControllableCiSettleSource _ciSource = new();
     private readonly StubLauncherService _launcher = new();
+    private readonly GatedStatusClient _statusClient = new();
     private readonly LoggingService _logging;
     private readonly ReviewEventCleanupCoordinator _cleanup;
     private readonly ReviewCiSettleGate _ciGate;
@@ -30,7 +33,7 @@ public sealed class UpdateCarryOverPipelineTests : IDisposable
         var settings = new SettingsService(_directory, pnpmBinDir: string.Empty);
         settings.UpdateAutoReviewStartEnabled(true);
         _logging = new LoggingService(Path.Combine(_directory, "logs"));
-        _cleanup = new ReviewEventCleanupCoordinator(new OpenStatusClient(), _logging);
+        _cleanup = new ReviewEventCleanupCoordinator(_statusClient, _logging);
         _ciGate = new ReviewCiSettleGate(new CiSettleWaiter(_ciSource, _ciClock), _ciClock);
         _start = new ReviewStartCoordinator(
             _launcher,
@@ -111,6 +114,54 @@ public sealed class UpdateCarryOverPipelineTests : IDisposable
         await processing;
     }
 
+    // PR の状態の照会を待つ間に、手動のレビューが起動する。照会が戻っても、起動へも保留へも進まない
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PrepareAsync_ShouldNotCarryEventWhenReviewStartsDuringStatusQuery(bool isStillRunning)
+    {
+        _statusClient.Block();
+        Task<ReviewEventProcessingResult> processing = _processing.ProcessAsync(CreateReviewEvent(42));
+        await WaitUntilAsync(() => _statusClient.IsWaiting);
+        await StartManuallyAsync(42);
+        _launcher.IsRunning = isStillRunning;
+
+        _statusClient.Release();
+        ReviewEventProcessingResult result = await processing.WaitAsync(_timeout);
+
+        result.StartResult!.Status.Should().Be(ReviewStartStatus.SkippedSuperseded);
+        result.ShouldNotify.Should().BeFalse();
+        _pendingQueue.Count.Should().Be(0);
+        _launcher.IsRunning = false;
+        (await PrepareAndRestartAsync()).Should().BeEmpty();
+        _ciSource.CallCount.Should().Be(0);
+    }
+
+    // 保留の再評価で照会を待つ間に起動した場合も、保留へ戻さない
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PrepareAsync_ShouldNotRestorePendingEventWhenReviewStartsDuringReevaluation(bool isStillRunning)
+    {
+        _launcher.IsRunning = true;
+        await _processing.ProcessAsync(CreateReviewEvent(42));
+        _pendingQueue.Count.Should().Be(1);
+        _launcher.IsRunning = false;
+        _statusClient.Block();
+        Task<PendingReviewStartResult?> reevaluation = _processing.ProcessPendingAsync();
+        await WaitUntilAsync(() => _statusClient.IsWaiting);
+        await StartManuallyAsync(42);
+        _launcher.IsRunning = isStillRunning;
+
+        _statusClient.Release();
+
+        (await reevaluation.WaitAsync(_timeout)).Should().BeNull();
+        _pendingQueue.Count.Should().Be(0);
+        _launcher.IsRunning = false;
+        (await PrepareAndRestartAsync()).Should().BeEmpty();
+        _ciSource.CallCount.Should().Be(0);
+    }
+
     public void Dispose()
     {
         _cleanup.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -146,10 +197,19 @@ public sealed class UpdateCarryOverPipelineTests : IDisposable
         return new UpdateCarryOverStore(_directory).Take();
     }
 
-    private async Task WaitForCiChecksAsync(int count)
+    private async Task StartManuallyAsync(int prNumber)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (_ciSource.CallCount < count)
+        ReviewStartResult manual = await _start.StartAsync(
+            CreateReviewEvent(prNumber), LauncherRole.Reviewer, ReviewStartTrigger.Manual, _ => Task.FromResult(true));
+        manual.Status.Should().Be(ReviewStartStatus.Started);
+    }
+
+    private Task WaitForCiChecksAsync(int count) => WaitUntilAsync(() => _ciSource.CallCount >= count);
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(_timeout);
+        while (!condition())
         {
             await Task.Delay(10, timeout.Token);
         }
@@ -170,13 +230,30 @@ public sealed class UpdateCarryOverPipelineTests : IDisposable
         };
     }
 
-    private sealed class OpenStatusClient : IPullRequestStatusClient
+    // PR は常に OPEN。Block の後の照会は、Release まで戻らない
+    private sealed class GatedStatusClient : IPullRequestStatusClient
     {
+        private TaskCompletionSource<PullRequestLifecycleState>? _gate;
+
+        public bool IsWaiting { get; private set; }
+
+        public void Block() => _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _gate!.SetResult(PullRequestLifecycleState.Open);
+
         public Task<PullRequestLifecycleState> GetStateAsync(string repository, int prNumber, CancellationToken cancellationToken)
-            => Task.FromResult(PullRequestLifecycleState.Open);
+        {
+            if (_gate is null)
+            {
+                return Task.FromResult(PullRequestLifecycleState.Open);
+            }
+
+            IsWaiting = true;
+            return _gate.Task;
+        }
     }
 
-    // 起動したレビューは、すぐに終了したものとして扱う（IsRunning は false のまま）
+    // IsRunning はテストが切り替える。初期値は、起動したレビューがすぐに終了した状態
     private sealed class StubLauncherService : IReviewLauncherService
     {
         public event EventHandler? RunCompleted
@@ -185,7 +262,7 @@ public sealed class UpdateCarryOverPipelineTests : IDisposable
             remove { }
         }
 
-        public bool IsRunning => false;
+        public bool IsRunning { get; set; }
 
         public AgentExecutionSession StartSession(ReviewEvent reviewEvent, LauncherRole role, CancellationToken cancellationToken)
             => new(TimeProvider.System);
