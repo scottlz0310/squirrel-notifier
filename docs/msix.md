@@ -55,7 +55,33 @@ Import-Certificate -FilePath .\msix-test.cer -CertStoreLocation Cert:\LocalMachi
 Add-AppxPackage .\SquirrelNotifier-<版>-x64.msix
 ```
 
-署名鍵の保管と、利用するマシンでの信頼登録の手順は、まだ決めていません（#569）。
+配布する MSIX の署名は、次の節の証明書を使います。公開の workflow での署名は未対応です（#569）。
+
+## 署名証明書
+
+配布する MSIX は、自己署名のコード署名証明書（CA ではない末端の証明書、件名はマニフェストの Publisher）で署名します。有効期限は 3 年で、署名にはタイムスタンプを付けます。秘密鍵は GitHub の Environment `msix-signing`（`main` ブランチ限定）の secret にだけ置き、リポジトリや手元のファイルには残しません。公開証明書は `winui3/SquirrelNotifier.Msix/SquirrelNotifier-signing.cer` としてコミットします。
+
+### 作成と登録（署名鍵を管理する人）
+
+リポジトリの管理権限で `gh` にログインした Windows の PowerShell 7 で実行します。管理者権限は要りません。
+
+```powershell
+./scripts/create-cert.ps1
+```
+
+Environment の用意、証明書の作成、secret `MSIX_SIGNING_PFX` と `MSIX_SIGNING_PASSWORD` の登録、公開証明書の書き出し、手元の証明書ストアからの削除までを行います。書き出された公開証明書をコミットします。Environment がほかのブランチからも使える設定の場合と、証明書か secret が既にある場合は、何も作らずに停止します。
+
+### 信頼登録（利用する各マシン）
+
+管理者の PowerShell で、公開証明書を「信頼されたユーザー」へ登録します。登録すると、この鍵で署名したパッケージをそのマシンに導入できるようになります。
+
+```powershell
+Import-Certificate -FilePath .\SquirrelNotifier-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+```
+
+### 更新
+
+期限が切れる前に `./scripts/create-cert.ps1 -Force` で作り直し、公開証明書をコミットします。件名が同じなのでパッケージの識別子は変わりません。**新しい鍵で署名した版を公開する前に、利用する各マシンへ新しい公開証明書を信頼登録します。** 登録していないマシンでは、更新の適用が失敗します。導入済みのアプリは、期限が切れても動き続けます。鍵が漏れた場合は、作り直したうえで、各マシンから古い証明書を削除します。
 
 ## 自動起動
 

@@ -239,3 +239,6 @@ winui3/SquirrelNotifier.WinUI3.Tests/coverage*.xml
 
 # Generated release notes (CI で生成される一時ファイル)
 release-notes.md
+
+# 署名の秘密鍵はリポジトリに置かない
+*.pfx

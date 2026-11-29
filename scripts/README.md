@@ -3,6 +3,7 @@
 ## MSIX（#569）
 - `Build-MsixPackage.ps1`: アプリのビルド出力から MSIX を生成します。手順は [MSIX パッケージ](../docs/msix.md) を参照してください。
 - `Get-ProjectVersion.ps1`: csproj の `<Version>` を取得します。MSI と MSIX の生成で共有します。
+- `create-cert.ps1`: MSIX の署名に使う自己署名証明書を作り、秘密鍵を GitHub の Environment の secret に登録して、公開証明書を書き出します。手順は [MSIX パッケージ](../docs/msix.md#署名証明書) を参照してください。`Remove-CertificateWithKey.ps1` は、そこで使う証明書の削除です。
 
 ## 開発用フック
 - `scripts/hooks/pre-commit-format.ps1`: コミット前フォーマットチェック。
