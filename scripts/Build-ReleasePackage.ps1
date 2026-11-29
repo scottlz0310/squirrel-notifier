@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    x64 の publish、MSI、checksum を同じ手順で生成します。
+    x64 の publish、MSI、未署名の MSIX を同じ手順で生成します。署名、.appinstaller、checksum は
+    Complete-ReleasePackage.ps1 がそろえます。
 #>
 [CmdletBinding()]
 param(
@@ -9,11 +10,15 @@ param(
     [ValidateSet('x64')]
     [string]$Platform = 'x64',
 
-    [string]$OutputDirectory = (Join-Path (Get-Location) 'release-output')
+    [string]$OutputDirectory = (Join-Path (Get-Location) 'release-output'),
+
+    # 省略すると Build-MsixPackage.ps1 が NuGet のパッケージから解決する
+    [string]$MakeAppxPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'Get-ReleaseAssetNames.ps1')
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $projectPath = Join-Path $repoRoot 'winui3\SquirrelNotifier.WinUI3\SquirrelNotifier.WinUI3.csproj'
@@ -72,22 +77,24 @@ if ($LASTEXITCODE -ne 0) {
     throw 'MSI MajorUpgrade 検証に失敗しました。'
 }
 
-$msiName = "SquirrelNotifier-Setup-$Version-$Platform.msi"
-$msiPath = Join-Path $outputRoot $msiName
+$names = Get-ReleaseAssetNames -Version $Version
+$msiPath = Join-Path $outputRoot $names.Msi
 Copy-Item -LiteralPath $msi.FullName -Destination $msiPath -Force
 
-$checksumName = "checksums-$Platform.txt"
-$checksumPath = Join-Path $outputRoot $checksumName
-$msiHash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash
-"$msiHash  $msiName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
+$msixArguments = @{ PayloadDirectory = $publishDirectory; OutputDirectory = $outputRoot; Version = $Version }
+if ($MakeAppxPath) { $msixArguments.MakeAppxPath = $MakeAppxPath }
+$msixPath = & (Join-Path $PSScriptRoot 'Build-MsixPackage.ps1') @msixArguments
+if ((Split-Path -Leaf $msixPath) -cne $names.Msix) {
+    throw "MSIX の名前が配布物の定義と一致しません: $msixPath"
+}
 
 $manifest = [ordered]@{
-    schemaVersion = 2
+    schemaVersion = 3
     version = $Version
     platform = $Platform
     publishDirectory = [System.IO.Path]::GetRelativePath($outputRoot, $publishDirectory)
-    msi = $msiName
-    checksums = $checksumName
+    msi = $names.Msi
+    msix = $names.Msix
     createdAt = [DateTimeOffset]::UtcNow.ToString('O')
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $outputRoot 'release-package.json') -Encoding utf8

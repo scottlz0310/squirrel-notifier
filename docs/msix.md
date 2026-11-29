@@ -1,6 +1,19 @@
 # MSIX パッケージ
 
-MSI に加えて、MSIX（自己署名 + 信頼ストア登録 + `.appinstaller`）の配布を追加します（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。MSI の配布は続けます。**現在のリリースに MSIX は含まれません。**
+MSI に加えて、MSIX（自己署名 + 信頼ストア登録 + `.appinstaller`）を配布します（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。MSI の配布は続けます。**MSIX を添付するのは v0.26.1 より後のリリースです。**
+
+## 導入
+
+MSI 版を使っている場合は、先にアンインストールします（次の節）。
+
+1. 最新の[リリース](https://github.com/scottlz0310/squirrel-notifier/releases/latest)から `SquirrelNotifier-signing.cer` をダウンロードし、[信頼登録](#信頼登録利用する各マシン)します。マシンごとに 1 回だけです。
+2. 管理者ではない PowerShell で、`.appinstaller` の固定 URL を指定して導入します。
+
+   ```powershell
+   Add-AppxPackage -AppInstallerFile https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/SquirrelNotifier.appinstaller
+   ```
+
+この方法で導入すると、アプリ内で[更新を適用](#更新の適用)できます。
 
 ## MSI 版との併用
 
@@ -22,7 +35,9 @@ MSI 版と MSIX 版は併用できません。2 つは同じデータディレ�
 |---|---|
 | `winui3/SquirrelNotifier.Msix/AppxManifest.xml` | マニフェスト。版は生成時に csproj の `<Version>`（4 番目は 0）へ置き換える |
 | `winui3/SquirrelNotifier.Msix/Assets/` | ロゴ。`assets/squirrel-notifier.png` から作成した |
-| `scripts/Build-MsixPackage.ps1` | 生成と署名 |
+| `winui3/SquirrelNotifier.Msix/SquirrelNotifier-signing.cer` | 署名の公開証明書 |
+| `scripts/Build-MsixPackage.ps1` | 生成（手元の証明書を指定すれば署名もする） |
+| `scripts/Complete-ReleasePackage.ps1` | 公開の工程の署名と、`.appinstaller`・checksum の生成 |
 
 パッケージ名は `scottlz0310.SquirrelNotifier`、発行者は `CN=scottlz0310` です。どちらかを変えると、導入済みの環境を更新できなくなります。
 
@@ -55,7 +70,30 @@ Import-Certificate -FilePath .\msix-test.cer -CertStoreLocation Cert:\LocalMachi
 Add-AppxPackage .\SquirrelNotifier-<版>-x64.msix
 ```
 
-配布する MSIX の署名は、次の節の証明書を使います。公開の workflow での署名は未対応です（#569）。
+配布する MSIX は、公開の工程が次の節の証明書で署名します。
+
+## 公開と配信
+
+`publish-release.yml` の手順は[リリース運用](release-automation.md)を参照してください。MSIX に関係する部分は次のとおりです。
+
+1. ビルドのジョブは、MSI と未署名の MSIX を作ります。
+2. CI とランブックの確認が済んだ後、署名のジョブが `Complete-ReleasePackage.ps1` を実行します。署名の鍵を使えるのはこのジョブだけで、依存の復元やビルドはしません。
+   - 鍵の拇印がコミットされた公開証明書と一致し、件名がマニフェストの Publisher と一致し、有効期間内の場合だけ署名します。それ以外は公開を止めます。
+   - 実行環境の Windows SDK の `signtool` で署名し、タイムスタンプを付けます。鍵は署名の間だけ証明書ストアに置きます。
+3. `.appinstaller`、公開証明書、checksum をそろえて draft に添付します。
+4. draft から取得し直して、checksum、署名者とタイムスタンプ、MSIX の識別子と版、中の実行ファイルの ProductVersion（対象 SHA を含む）、公開証明書、`.appinstaller` の内容を確認してから公開します。
+
+Release に添付するファイルは次のとおりです。
+
+| ファイル | 内容 |
+|---|---|
+| `SquirrelNotifier-Setup-<版>-x64.msi` | MSI インストーラー |
+| `SquirrelNotifier-<版>-x64.msix` | 署名した MSIX |
+| `SquirrelNotifier.appinstaller` | 導入と更新の確認に使う。固定 URL を保つため、名前に版を含めない |
+| `SquirrelNotifier-signing.cer` | 信頼登録する公開証明書 |
+| `checksums-x64.txt` | 上の 4 件の SHA256 |
+
+`.appinstaller` の自身の URI は `releases/latest/download/SquirrelNotifier.appinstaller` で、導入したマシンはこの URI を記録します。`MainPackage` の URI は、その版のタグの MSIX を指します。適用は利用者がアプリで選んだ場合だけ行うため、`UpdateSettings`（OS の自動更新）は指定しません。
 
 ## 署名証明書
 
@@ -77,7 +115,7 @@ Environment の用意、証明書の作成、secret `MSIX_SIGNING_PFX` の登録
 
 ### 信頼登録（利用する各マシン）
 
-管理者の PowerShell で、公開証明書を「信頼されたユーザー」へ登録します。登録すると、この鍵で署名したパッケージをそのマシンに導入できるようになります。
+管理者の PowerShell で、公開証明書（リリースに添付した `SquirrelNotifier-signing.cer`）を「信頼されたユーザー」へ登録します。登録すると、この鍵で署名したパッケージをそのマシンに導入できるようになります。
 
 ```powershell
 Import-Certificate -FilePath .\SquirrelNotifier-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
@@ -85,7 +123,7 @@ Import-Certificate -FilePath .\SquirrelNotifier-signing.cer -CertStoreLocation C
 
 ### 更新
 
-期限が切れる前に `./scripts/create-cert.ps1 -Force` で作り直し、公開証明書をコミットします。件名が同じなのでパッケージの識別子は変わりません。**`-Force` を実行すると、公開の workflow が使う secret はその時点で新しい鍵に切り替わります。公開証明書をコミットして、利用する各マシンへの信頼登録が終わるまで、リリースを公開しません。** 登録していないマシンでは、更新の適用が失敗します。導入済みのアプリは、期限が切れても動き続けます。鍵が漏れた場合は、作り直したうえで、各マシンから古い証明書を削除します。
+期限が切れる前に `./scripts/create-cert.ps1 -Force` で作り直し、公開証明書をコミットします。件名が同じなのでパッケージの識別子は変わりません。**`-Force` を実行すると、公開の workflow が使う secret はその時点で新しい鍵に切り替わります。公開証明書をコミットして、利用する各マシンへの信頼登録が終わるまで、リリースを公開しません。** 登録していないマシンでは、更新の適用が失敗します。secret の鍵とコミットされた公開証明書が一致しない間は、署名のジョブが公開を止めます。導入済みのアプリは、期限が切れても動き続けます。鍵が漏れた場合は、作り直したうえで、各マシンから古い証明書を削除します。
 
 ## 自動起動
 
@@ -130,4 +168,4 @@ Windows Sandbox（OS build 26100）で、`runFullTrust` だけを持つ実験用
 
 ## 未対応
 
-`.appinstaller` の配信、リリース工程への組み込み、MSI から乗り換える手順の案内は未対応です（#569）。
+MSI から乗り換える手順の案内は未対応です（#569）。

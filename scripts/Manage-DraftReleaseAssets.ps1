@@ -15,6 +15,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Assert-ReleasePackageFiles.ps1')
 . (Join-Path $PSScriptRoot 'Get-MsiPayloadProductVersion.ps1')
+. (Join-Path $PSScriptRoot 'Assert-ReleaseMsix.ps1')
 & (Join-Path $PSScriptRoot 'Assert-ReleaseVersion.ps1') -Version $Version
 $tag = "v$Version"
 $info = gh release view $tag --repo $Repository --json tagName,targetCommitish,isDraft,body
@@ -23,7 +24,8 @@ $release = $info | ConvertFrom-Json
 if (-not $release.isDraft -or $release.tagName -cne $tag -or $release.targetCommitish -cne $TargetSha) {
     throw "固定 SHA の draft Release ではありません: $Repository $tag"
 }
-$names = @("SquirrelNotifier-Setup-$Version-x64.msi", 'checksums-x64.txt')
+$assetNames = Get-ReleaseAssetNames -Version $Version
+$names = @($assetNames.Values)
 
 if ($Action -eq 'Attach') {
     Assert-ReleasePackageFiles -Directory $Directory -Version $Version
@@ -45,7 +47,7 @@ else {
         if ($LASTEXITCODE -ne 0) { throw "draft の成果物を取得できません: $name" }
     }
     Assert-ReleasePackageFiles -Directory $Directory -Version $Version
-    $msi = Join-Path $Directory $names[0]
+    $msi = Join-Path $Directory $assetNames.Msi
     pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test-msi-major-upgrade.ps1') -MsiPath $msi -ExpectedVersion $Version
     if ($LASTEXITCODE -ne 0) { throw "draft の MSI 検証に失敗しました: $tag" }
 
@@ -53,4 +55,6 @@ else {
     if ($actualVersion -cne "$Version+$TargetSha") {
         throw "MSI の中の実行ファイルの ProductVersion が対象 SHA と一致しません: $actualVersion"
     }
+    Assert-ReleaseMsix -Directory $Directory -Version $Version -ProductVersion "$Version+$TargetSha" `
+        -ReleaseBaseUri "https://github.com/$Repository/releases" -ExtractDirectory (Join-Path $Directory 'msix-payload')
 }

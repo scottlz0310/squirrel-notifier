@@ -52,10 +52,10 @@ jobs:
         run: ./scripts/Build-ReleasePackage.ps1 -Version $env:RELEASE_TAG.Substring(1) -OutputDirectory ./release-output
       - uses: actions/upload-artifact@v7
         with:
-          name: release-payload-x64
+          name: release-unsigned-x64
           path: |
             release-output/*.msi
-            release-output/checksums-x64.txt
+            release-output/*.msix
           if-no-files-found: error
           retention-days: 30
 
@@ -82,8 +82,42 @@ jobs:
           ./scripts/Assert-CiChecksPassed.ps1 -Repository $env:RELEASE_REPOSITORY -Sha $env:RELEASE_SHA
           ./scripts/Assert-RunbookResult.ps1 -HeadSha $env:RELEASE_SHA -BaseSha "$($env:RELEASE_SHA)^" -FetchTestedCommit
 
-  attach:
+  # 署名の鍵はこのジョブだけが使う。ビルドや依存の復元はせず、CI とランブックの確認が済んだ
+  # 配布物に署名する。Environment msix-signing は main ブランチからだけ使える（#569）。
+  sign-package:
     needs: [draft, build-package, verify-ci]
+    if: needs.draft.outputs.release_state == 'draft'
+    runs-on: windows-2025
+    environment: msix-signing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.draft.outputs.target_sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-unsigned-x64
+          path: release-output
+      - name: MSIX に署名して配布物をそろえる
+        shell: pwsh
+        env:
+          MSIX_SIGNING_PFX: ${{ secrets.MSIX_SIGNING_PFX }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.draft.outputs.tag_name }}
+        run: ./scripts/Complete-ReleasePackage.ps1 -Directory ./release-output -Version $env:RELEASE_TAG.Substring(1) -Repository $env:RELEASE_REPOSITORY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-payload-x64
+          path: |
+            release-output/*.msi
+            release-output/*.msix
+            release-output/*.appinstaller
+            release-output/*.cer
+            release-output/checksums-x64.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  attach:
+    needs: [draft, sign-package]
     if: needs.draft.outputs.release_state == 'draft'
     runs-on: windows-2025
     permissions:

@@ -70,7 +70,7 @@ if ($null -eq $stagedFiles -or $stagedFiles.Count -eq 0) {
     exit 0
 }
 
-$binaryExtensions = @(".png", ".jpg", ".jpeg", ".gif", ".ico", ".zip", ".pdf", ".dll", ".exe")
+$binaryExtensions = @(".png", ".jpg", ".jpeg", ".gif", ".ico", ".zip", ".pdf", ".dll", ".exe", ".cer")
 
 # shebang / 文字列比較の正しさのため LF 固定とするファイル種別（.gitattributes の eol=lf と対応、#145）
 $lfOnlyExtensions = @(".sh")
