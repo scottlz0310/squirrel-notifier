@@ -77,7 +77,7 @@ dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 - 現在のユーザー向けに `%LocalAppData%\Programs\SquirrelNotifier` へインストールし、スタートメニューにショートカットを作成します。
 - 新規インストール時に、ログオン時の自動起動タスクを登録します。環境によっては登録されない場合があります。その場合は、アプリの設定画面の「自動起動」で有効にします。
 
-> **制限:** Windows の Smart App Control がオンのマシンでは、MSI 版も MSIX 版も起動できません（[詳細](docs/msix.md#制限-smart-app-control)）。
+> **制限:** Windows の Smart App Control がオンのマシンでは、MSI 版も MSIX 版も起動が止められることがあります（[詳細](docs/msix.md#制限-smart-app-control)）。
 
 #### MSIX 版
 
