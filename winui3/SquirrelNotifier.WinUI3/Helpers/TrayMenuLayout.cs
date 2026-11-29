@@ -51,8 +51,9 @@ internal static class TrayMenuLayout
     /// 現在の購読状態に対応するメニュー構成を返す.
     /// </summary>
     /// <param name="state">現在の購読状態.</param>
+    /// <param name="availableVersion">利用者に示す新しい版。無い場合は null.</param>
     /// <returns>表示順に並んだメニュー項目.</returns>
-    public static IReadOnlyList<TrayMenuEntry> Build(SubscriptionState state)
+    public static IReadOnlyList<TrayMenuEntry> Build(SubscriptionState state, string? availableVersion = null)
     {
         SubscriptionControlAvailability availability = SubscriptionControlAvailability.For(state);
 
@@ -61,7 +62,10 @@ internal static class TrayMenuLayout
             new(TrayMenuCommand.Open, "開く", IsEnabled: true),
             new(TrayMenuCommand.Start, "購読を開始", availability.CanStart),
             new(TrayMenuCommand.Stop, "購読を停止", availability.CanStop),
-            new(TrayMenuCommand.CheckForUpdates, "アプリの更新を確認", IsEnabled: true),
+            new(
+                TrayMenuCommand.CheckForUpdates,
+                availableVersion is null ? "アプリの更新を確認" : UpdateAvailabilityText.Format(availableVersion),
+                IsEnabled: true),
             new(TrayMenuCommand.Separator, string.Empty, IsEnabled: false),
             new(TrayMenuCommand.Exit, "終了", IsEnabled: true),
         ];

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.appinstaller` から導入した MSIX パッケージ版で、更新をアプリ内で適用して再起動できるようにした。実行中のレビューがある場合は終了を待ち、保留中のレビューは再起動後に引き継ぐ（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 - 常駐中も 6 時間ごとに更新を確認し、新しい版をトレイ通知で知らせるようにした。通知を選ぶとウィンドウを開いて更新のダイアログを表示する。同じ版はアプリを再起動するまで再び通知せず、適用は利用者が選んだ場合だけ行う（MSI 版も対象。[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 - 現在の版を、ウィンドウの見出しの横と、更新のダイアログに表示するようにした。
+- 新しい版がある間は、トレイアイコンに印を付け、ツールチップとメニュー項目に版を表示するようにした。適用して再起動するか、その版をスキップすると消える。
 
 ### Changed
 

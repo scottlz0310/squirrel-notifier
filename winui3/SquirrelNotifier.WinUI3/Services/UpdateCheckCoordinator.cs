@@ -40,13 +40,15 @@ internal sealed record UpdateNotice(string Title, string Message);
 /// <param name="urlOpener">リリースページを開く URL オープナー.</param>
 /// <param name="timeout">更新確認のタイムアウト時間（省略時は既定値）.</param>
 /// <param name="applier">アプリ内で更新を適用できる配布方式の場合の適用先。無ければリリースページを開く.</param>
+/// <param name="showAvailableVersion">利用者に示す新しい版が変わったときの反映先。無くなった場合は null を渡す.</param>
 internal sealed class UpdateCheckCoordinator(
     Func<CancellationToken, Task<AutoUpdateResult>> checkAsync,
     SettingsService settingsService,
     LoggingService loggingService,
     IUrlOpener urlOpener,
     TimeSpan? timeout = null,
-    IUpdateApplier? applier = null)
+    IUpdateApplier? applier = null,
+    Action<string?>? showAvailableVersion = null)
 {
     private const string _availableTitle = "新しいバージョンがあります";
 
@@ -54,6 +56,13 @@ internal sealed class UpdateCheckCoordinator(
     private readonly HashSet<string> _announcedVersions = [];
     private bool _isChecking;
     private bool _isBackgroundChecking;
+
+    // 確認を始めた順の番号と、結果を反映した確認の番号。定期確認と利用者の確認は重なる
+    private int _startedFetches;
+    private int _appliedFetch;
+
+    /// <summary>Gets スキップしていない新しい版。無い場合と、まだ確認していない場合は null.</summary>
+    public string? AvailableVersion { get; private set; }
 
     public async Task CheckAsync(bool isManual, Func<UpdateDialogPresentation, Task<UpdateDialogAction>> showDialogAsync)
     {
@@ -103,10 +112,10 @@ internal sealed class UpdateCheckCoordinator(
         _isBackgroundChecking = true;
         try
         {
-            AutoUpdateResult result = await FetchAsync();
+            (AutoUpdateResult result, bool isSuperseded) = await FetchAsync();
 
-            // 確認の間に利用者の確認が始まった場合は、そちらのダイアログに任せる
-            if (_isChecking || applier is { IsPending: true }
+            // 確認の間に利用者の確認が始まった場合は、そちらのダイアログに任せる。終わっていた場合も古い結果は使わない
+            if (isSuperseded || _isChecking || applier is { IsPending: true }
                 || result.ErrorMessage is not null || !result.HasUpdate || IsSkipped(result)
                 || !_announcedVersions.Add(GetVersionKey(result)))
             {
@@ -165,7 +174,7 @@ internal sealed class UpdateCheckCoordinator(
             return null;
         }
 
-        AutoUpdateResult result = await FetchAsync();
+        (AutoUpdateResult result, _) = await FetchAsync();
 
         if (result.ErrorMessage is not null)
         {
@@ -217,15 +226,40 @@ internal sealed class UpdateCheckCoordinator(
         else if (action == UpdateDialogAction.Skip)
         {
             settingsService.UpdateLastSkippedVersion(result.Tag ?? result.LatestVersion.ToString());
+            SetAvailableVersion(null);
         }
 
         return null;
     }
 
-    private async Task<AutoUpdateResult> FetchAsync()
+    // IsSuperseded は、後から始めた確認の結果が先に反映されたことを表す
+    private async Task<(AutoUpdateResult Result, bool IsSuperseded)> FetchAsync()
     {
+        int fetch = ++_startedFetches;
         using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(10));
-        return await checkAsync(cts.Token);
+        AutoUpdateResult result = await checkAsync(cts.Token);
+
+        bool isSuperseded = fetch < _appliedFetch;
+
+        // 確認に失敗した場合は、直前に分かった状態を残す
+        if (!isSuperseded && result.ErrorMessage is null)
+        {
+            _appliedFetch = fetch;
+            SetAvailableVersion(result.HasUpdate && !IsSkipped(result) ? AppVersionFormatter.Format(result.LatestVersion) : null);
+        }
+
+        return (result, isSuperseded);
+    }
+
+    private void SetAvailableVersion(string? version)
+    {
+        if (version == AvailableVersion)
+        {
+            return;
+        }
+
+        AvailableVersion = version;
+        showAvailableVersion?.Invoke(version);
     }
 
     private bool IsSkipped(AutoUpdateResult result)

@@ -16,6 +16,7 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
     private readonly Mock<IUrlOpener> _urlOpener = new(MockBehavior.Strict);
     private readonly List<UpdateDialogPresentation> _dialogs = [];
     private readonly List<UpdateNotice> _notices = [];
+    private readonly List<string?> _availableVersions = [];
 
     public UpdateCheckCoordinatorTests()
     {
@@ -450,6 +451,92 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
         operations.Should().Equal("notify", "dialog");
     }
 
+    // 起動時・手動・定期のどの確認でも、新しい版が分かれば示し、無くなれば消す。失敗では変えない
+    [Theory]
+    [InlineData("startup")]
+    [InlineData("manual")]
+    [InlineData("background")]
+    public async Task Check_ShouldShowAvailableVersionUntilNoUpdate(string trigger)
+    {
+        AutoUpdateResult current = Result(true);
+        UpdateCheckCoordinator coordinator = CreateShowingAvailability(() => current);
+        Task CheckAsync() => trigger == "background"
+            ? coordinator.CheckInBackgroundAsync(_notices.Add)
+            : coordinator.CheckAsync(trigger == "manual", ShowDialogAsync);
+
+        await CheckAsync();
+        await CheckAsync();
+        coordinator.AvailableVersion.Should().Be("2.0.0", "「後で」を選んでも残る");
+
+        current = Result(false) with { ErrorMessage = "HTTP 503" };
+        await CheckAsync();
+        coordinator.AvailableVersion.Should().Be("2.0.0");
+
+        current = Result(false);
+        await CheckAsync();
+
+        coordinator.AvailableVersion.Should().BeNull();
+        _availableVersions.Should().Equal("2.0.0", null);
+    }
+
+    [Fact]
+    public async Task Check_ShouldNotShowSkippedVersion()
+    {
+        UpdateCheckCoordinator coordinator = CreateShowingAvailability(() => Result(true));
+        await coordinator.CheckAsync(true, _ => Task.FromResult(UpdateDialogAction.Skip));
+
+        coordinator.AvailableVersion.Should().BeNull();
+        await coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckAsync(true, ShowDialogAsync);
+
+        coordinator.AvailableVersion.Should().BeNull("スキップした版は、手動で見ても印を戻さない");
+        _availableVersions.Should().Equal("2.0.0", null);
+    }
+
+    // 先に始めた定期確認の応答が後の手動確認より遅れても、新しい結果を上書きせず、古い版を通知しない
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CheckInBackgroundAsync_ShouldIgnoreResultOlderThanUserCheck(bool staleHasUpdate)
+    {
+        var background = new TaskCompletionSource<AutoUpdateResult>();
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = new(
+            _ => ++calls == 1 ? background.Task : Task.FromResult(Result(true)),
+            _settings,
+            _logging,
+            _urlOpener.Object,
+            showAvailableVersion: _availableVersions.Add);
+        Task first = coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckAsync(true, ShowDialogAsync);
+
+        background.SetResult(Result(staleHasUpdate) with { LatestVersion = new Version(1, 5, 0), Tag = "v1.5.0" });
+        await first;
+
+        coordinator.AvailableVersion.Should().Be("2.0.0");
+        _availableVersions.Should().Equal("2.0.0");
+        _notices.Should().BeEmpty();
+    }
+
+    // 後の手動確認が失敗した場合は、先に始めた定期確認の結果を使う
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldUseResultWhenLaterUserCheckFailed()
+    {
+        var background = new TaskCompletionSource<AutoUpdateResult>();
+        int calls = 0;
+        UpdateCheckCoordinator coordinator = Create(_ => ++calls == 1
+            ? background.Task
+            : Task.FromResult(Result(false) with { ErrorMessage = "HTTP 503" }));
+        Task first = coordinator.CheckInBackgroundAsync(_notices.Add);
+        await coordinator.CheckAsync(true, ShowDialogAsync);
+
+        background.SetResult(Result(true));
+        await first;
+
+        coordinator.AvailableVersion.Should().Be("2.0.0");
+        _notices.Should().ContainSingle();
+    }
+
     public void Dispose()
     {
         Directory.Delete(_directory, recursive: true);
@@ -463,6 +550,14 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
 
     private UpdateCheckCoordinator Create(Func<CancellationToken, Task<AutoUpdateResult>> check, IUpdateApplier applier)
         => new(check, _settings, _logging, _urlOpener.Object, applier: applier);
+
+    private UpdateCheckCoordinator CreateShowingAvailability(Func<AutoUpdateResult> result)
+        => new(
+            _ => Task.FromResult(result()),
+            _settings,
+            _logging,
+            _urlOpener.Object,
+            showAvailableVersion: _availableVersions.Add);
 
     private Task<UpdateDialogAction> ShowDialogAsync(UpdateDialogPresentation dialog)
     {
