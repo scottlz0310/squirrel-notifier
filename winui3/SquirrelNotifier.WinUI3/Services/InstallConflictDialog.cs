@@ -18,8 +18,9 @@ internal static class InstallConflictDialog
     private const string _mainInstruction = "MSI 版がインストールされています";
     private const string _content =
         "MSI 版と MSIX 版は併用できないため、この MSIX 版は何も開始せずに終了します。\n\n"
-        + "MSIX 版を使う場合は、Windows の「インストールされているアプリ」で MSI 版の Squirrel Notifier を"
-        + "アンインストールしてから、もう一度起動してください。MSI 版を使い続ける場合は、MSIX 版をアンインストールしてください。";
+        + "MSIX 版を使う場合は、Windows の「インストールされているアプリ」で MSI 版の「Squirrel Notifier」を"
+        + "アンインストールしてから、もう一度起動してください。MSI 版を使い続ける場合は、"
+        + "「" + InstallConflictGuard.MsixDisplayName + "」をアンインストールしてください。";
 
     private const string _openButtonText = "インストールされているアプリを開く";
     private const string _exitButtonText = "終了";

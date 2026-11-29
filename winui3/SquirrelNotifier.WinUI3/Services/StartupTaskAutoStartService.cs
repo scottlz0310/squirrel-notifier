@@ -15,7 +15,7 @@ internal sealed class StartupTaskAutoStartService : IAutoStartService
     internal const string TaskId = "SquirrelNotifierStartup";
 
     private const string _disabledByUserMessage =
-        "Windows の「設定 > アプリ > スタートアップ」で無効にされています。有効にするには、同じ画面で Squirrel Notifier をオンにしてください。";
+        "Windows の「設定 > アプリ > スタートアップ」で無効にされています。有効にするには、同じ画面で " + InstallConflictGuard.MsixDisplayName + " をオンにしてください。";
 
     private const string _disabledByPolicyMessage = "管理者のポリシーにより、自動起動を有効にできません。";
     private const string _enabledByPolicyMessage = "管理者のポリシーにより有効になっているため、無効にできません。";

@@ -50,6 +50,21 @@ public class InstallExclusivityTests
     }
 
     [Fact]
+    public void PackageDisplayName_ShouldDistinguishMsixFromMsi()
+    {
+        // 「インストールされているアプリ」で見分けられるよう、MSIX 版の表示名は MSI の製品名と変える
+        XElement package = Load("AppxManifest.xml");
+        IEnumerable<string> displayNames = package.Descendants()
+            .SelectMany(element => element.Attributes("DisplayName").Select(attribute => attribute.Value)
+                .Concat(element.Name.LocalName == "DisplayName" ? [element.Value] : []));
+
+        displayNames.Should().HaveCount(3).And.OnlyContain(name => name == InstallConflictGuard.MsixDisplayName);
+        _installer.Attribute("Name")!.Value.Should().NotBe(InstallConflictGuard.MsixDisplayName);
+        _installer.Elements(_wix + "Launch").Single().Attribute("Message")!.Value
+            .Should().Contain($"「{InstallConflictGuard.MsixDisplayName}」");
+    }
+
+    [Fact]
     public void ApplicationManifest_ShouldDependOnCommonControlsForTaskDialog()
     {
         Load("app.manifest").Descendants(_assembly + "assemblyIdentity")

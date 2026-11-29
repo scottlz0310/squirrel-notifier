@@ -10,6 +10,9 @@ namespace SquirrelNotifier.WinUI3.Services;
 /// </summary>
 internal static class InstallConflictGuard
 {
+    /// <summary>MSIX 版の表示名。MSI 版（Squirrel Notifier）と見分けるため、マニフェストと一致させる.</summary>
+    internal const string MsixDisplayName = "Squirrel Notifier (MSIX)";
+
     /// <summary>Windows の「インストールされているアプリ」を開く URI.</summary>
     internal const string InstalledAppsUri = "ms-settings:appsfeatures";
 

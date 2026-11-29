@@ -39,7 +39,7 @@
                        Path="[LocalAppDataFolder]Packages\scottlz0310.SquirrelNotifier_cg40bsw2fqbmr" />
     </Property>
     <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT MSIXPACKAGEFOUND"
-            Message="MSIX 版の Squirrel Notifier がインストールされています。MSI 版と MSIX 版は併用できません。Windows の「インストールされているアプリ」で MSIX 版をアンインストールしてから、もう一度実行してください。" />
+            Message="MSIX 版の「Squirrel Notifier (MSIX)」がインストールされています。MSI 版と MSIX 版は併用できません。Windows の「インストールされているアプリ」で「Squirrel Notifier (MSIX)」をアンインストールしてから、もう一度実行してください。" />
 
     <!-- インストール先: %LocalAppData%\Programs\SquirrelNotifier\ -->
     <StandardDirectory Id="LocalAppDataFolder">
