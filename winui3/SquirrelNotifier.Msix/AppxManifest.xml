@@ -3,6 +3,7 @@
   Squirrel Notifier の MSIX マニフェスト（#569）。
   Identity の Version は scripts/Build-MsixPackage.ps1 が csproj の版で置き換える。
   Name と Publisher は導入済みの環境の更新経路を決めるため、変更しない。
+  表示名は、「インストールされているアプリ」で MSI 版と見分けるために (MSIX) を付ける。
 -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -17,7 +18,7 @@
             ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Squirrel Notifier</DisplayName>
+    <DisplayName>Squirrel Notifier (MSIX)</DisplayName>
     <PublisherDisplayName>scottlz0310</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <!--
@@ -41,7 +42,7 @@
 
   <Applications>
     <Application Id="App" Executable="SquirrelNotifier.WinUI3.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Squirrel Notifier"
+      <uap:VisualElements DisplayName="Squirrel Notifier (MSIX)"
                           Description="MCP リソース更新通知アプリ"
                           BackgroundColor="transparent"
                           Square150x150Logo="Assets\Square150x150Logo.png"
@@ -56,7 +57,7 @@
                            EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="SquirrelNotifierStartup"
                                Enabled="false"
-                               DisplayName="Squirrel Notifier" />
+                               DisplayName="Squirrel Notifier (MSIX)" />
         </desktop:Extension>
       </Extensions>
     </Application>

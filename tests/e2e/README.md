@@ -75,6 +75,10 @@ headless 境界は #307、#222、#223 のスコープです。`distribution-inst
 新鮮な `review-status.json` とプロセスの継続を検証し、起動を省略して成功にはしません。
 この確認はリリース時の独立した実デスクトップランブックを置き換えません。
 
+MSIX 版との排他（#569）も同じ MSI で確認します。MSIX 版のパッケージ別フォルダを試験用に作り、
+新規導入が併用できない理由で中止されること、導入済みの更新と削除が通ることを検証します。
+作ったフォルダは試験の後に削除します。MSIX 版を導入した環境では実行できません。
+
 更新部分だけを既存インストールがある開発 PC で実行する場合:
 
     pwsh -NoProfile -File tests/e2e/scripts/Invoke-MsiUpgradeE2E.ps1 -PublishDirectory <実publish出力> -RunRoot ./artifacts/msi-upgrade -ArtifactsDirectory ./artifacts/msi-upgrade-evidence

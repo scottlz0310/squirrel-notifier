@@ -33,6 +33,8 @@ $source = Join-Path $run 'installer\Package.wxs'
 $fixtureProject = Join-Path $run 'fixture\Fixture.csproj'
 $appName = 'SquirrelNotifier.WinUI3.exe'
 $dllNames = @('Microsoft.WinUI.dll', 'Microsoft.InteractiveExperiences.Projection.dll')
+$msixPackageDirectory = $null
+$createdMsixPackageDirectory = $false
 
 function Invoke-Checked([string]$Command, [string[]]$Arguments) {
     $output = & $Command @Arguments 2>&1 | Out-String
@@ -61,7 +63,7 @@ function Get-ProductCode([string]$Path) {
     }
 }
 
-function Invoke-Msi([string]$Path, [string]$Phase, [switch]$Uninstall) {
+function Invoke-Msi([string]$Path, [string]$Phase, [switch]$Uninstall, [int]$ExpectedExitCode = 0) {
     $msiLog = Join-Path $run "$Phase.log"
     $action = if ($Uninstall) { '/x' } else { '/i' }
     $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -WindowStyle Hidden -PassThru `
@@ -70,7 +72,9 @@ function Invoke-Msi([string]$Path, [string]$Phase, [switch]$Uninstall) {
         if (-not $process.WaitForExit(180000)) {
             throw "MSI $Phase が180秒以内に終了しませんでした。インストーラーの完了確認が必要です。"
         }
-        if ($process.ExitCode -ne 0) { throw "MSI $Phase が終了コード $($process.ExitCode) で失敗しました。" }
+        if ($process.ExitCode -ne $ExpectedExitCode) {
+            throw "MSI $Phase の終了コードが $($process.ExitCode) でした（期待値 $ExpectedExitCode）。"
+        }
     }
     finally { $process.Dispose() }
     return $msiLog
@@ -227,9 +231,41 @@ try {
         $observations.Add([ordered]@{ phase = "$phase-reinstall-and-same-version"; hashesMatch = $true; preserved = $true })
         Invoke-Msi $rebuiltMsi "$phase-uninstall" -Uninstall | Out-Null
     }
+
+    # MSIX 版との排他（#569）: MSIX 版のデータフォルダがある間は新規導入を中止し、導入済みの更新と削除は通す。
+    $phase = 'msix-exclusive'
+    if ($definition -notmatch 'Path="\[LocalAppDataFolder\](Packages\\[^"]+)"') {
+        throw 'MSIX 版のパッケージフォルダの定義を特定できません。'
+    }
+    $msixPackageDirectory = Join-Path $env:LOCALAPPDATA $Matches[1]
+    if (Test-Path -LiteralPath $msixPackageDirectory) {
+        throw "MSIX 版が導入された環境では実行できません: $msixPackageDirectory"
+    }
+    New-Item -ItemType Directory -Path $msixPackageDirectory | Out-Null
+    $createdMsixPackageDirectory = $true
+    $blockedLog = Invoke-Msi $fixedMsi "$phase-blocked-install" -ExpectedExitCode 1603
+    if ((Get-Content -LiteralPath $blockedLog -Raw) -notmatch 'MSI 版と MSIX 版は併用できません') {
+        throw 'MSIX 版がある状態の導入が、併用できない理由以外で失敗しました。'
+    }
+    if (Test-Path -LiteralPath $installRoot) { throw '中止した導入が配置先を作りました。' }
+    Remove-Item -LiteralPath $msixPackageDirectory
+    $createdMsixPackageDirectory = $false
+
+    Invoke-Msi $fixedMsi "$phase-install" | Out-Null
+    New-Item -ItemType Directory -Path $msixPackageDirectory | Out-Null
+    $createdMsixPackageDirectory = $true
+    Invoke-Msi $rebuiltMsi "$phase-upgrade" | Out-Null
+    Assert-InstalledPayload -PayloadDirectory $payload -InstallDirectory $installRoot | Out-Null
+    Invoke-Msi $rebuiltMsi "$phase-uninstall" -Uninstall | Out-Null
+    $observations.Add([ordered]@{ phase = $phase; newInstallBlocked = $true; upgradeAllowed = $true; uninstallAllowed = $true })
 }
 catch { $failure = $_.Exception.Message }
 finally {
+    # この試験で作ったフォルダだけを消す。先に消し、後始末の削除や再試行を排他の条件が妨げないようにする。
+    if ($createdMsixPackageDirectory) {
+        try { Remove-Item -LiteralPath $msixPackageDirectory }
+        catch { $cleanupErrors.Add($_.Exception.Message) }
+    }
     # 更新途中に失敗して旧製品が残る場合も、試行した隔離製品の登録状態から後始末する。
     $installer = New-Object -ComObject WindowsInstaller.Installer
     try {

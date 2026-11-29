@@ -58,6 +58,17 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
+        // MSI 版と MSIX 版は併用できない。後から入れた MSIX 版は、設定・購読・自動起動に触れる前に終了する（#569）。
+        if (InstallConflictGuard.ShouldExit(
+            PackageIdentity.Exists(),
+            MsiProductQuery.IsInstalled,
+            InstallConflictDialog.AskToOpenInstalledApps,
+            InstallConflictDialog.OpenUri,
+            message => new LoggingService().WriteAsync(message).GetAwaiter().GetResult()))
+        {
+            return;
+        }
+
         // パッケージ版の起動引数は、プロセスの最初の呼び出しでだけ取得できる。2 回目以降は起動種別が
         // Launch になりうるため、ここで 1 回だけ取得して引き継ぐ（#569）。
         AppActivationArguments activationArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
