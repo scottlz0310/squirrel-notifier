@@ -57,9 +57,11 @@
     <None Include="TestData\**\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- MSIX マニフェストとアプリのコードの整合をテストが検証する -->
+  <!-- MSIX マニフェスト、MSI の定義、アプリのマニフェストとコードの整合をテストが検証する -->
   <ItemGroup>
     <None Include="..\SquirrelNotifier.Msix\AppxManifest.xml" Link="Packaging\AppxManifest.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SquirrelNotifier.Installer\Package.wxs" Link="Packaging\Package.wxs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\SquirrelNotifier.WinUI3\app.manifest" Link="Packaging\app.manifest" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

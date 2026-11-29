@@ -29,6 +29,18 @@
                  Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
     <MediaTemplate EmbedCab="yes" />
 
+    <!--
+      MSIX 版との併用は認めない (#569)。MSIX 版のデータフォルダがあれば新規導入を中止する。
+      フォルダ名は MSIX マニフェストの Name と Publisher から決まるパッケージファミリ名。
+      導入済みの MSI の更新・修復・削除は妨げない（MSIX 版の側が起動時に終了する）。
+    -->
+    <Property Id="MSIXPACKAGEFOUND">
+      <DirectorySearch Id="MsixPackageDirectory"
+                       Path="[LocalAppDataFolder]Packages\scottlz0310.SquirrelNotifier_cg40bsw2fqbmr" />
+    </Property>
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT MSIXPACKAGEFOUND"
+            Message="MSIX 版の Squirrel Notifier がインストールされています。MSI 版と MSIX 版は併用できません。Windows の「インストールされているアプリ」で MSIX 版をアンインストールしてから、もう一度実行してください。" />
+
     <!-- インストール先: %LocalAppData%\Programs\SquirrelNotifier\ -->
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
