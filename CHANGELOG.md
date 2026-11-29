@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 設定画面の「タスク状態」を「自動起動の状態」に改め、状態の表示を「登録済み」「未登録」から「有効」「無効」にした。
 - トレイメニューの「アプリの更新を確認」は、結果のダイアログを見られるようにウィンドウを開いてから確認するようにした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 - MSI 版と MSIX 版を併用できないようにした。MSIX 版がインストールされていると MSI の新規インストールは中止し、MSI 版がインストールされた環境で MSIX 版を起動すると、案内を表示して何も開始せずに終了する。導入済みの MSI 版の更新と削除はできる。MSIX 版の表示名は、MSI 版と見分けられるように `Squirrel Notifier (MSIX)` にした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+- `scripts/create-cert.ps1` を、MSIX の署名の準備に作り直した。件名がマニフェストの Publisher と一致する 3 年のコード署名証明書を作り、秘密鍵は GitHub の Environment の secret にだけ登録して、公開証明書を書き出す。MSI 向けのテスト用 CA と PFX の生成はなくなった（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 
 ### Removed
 
