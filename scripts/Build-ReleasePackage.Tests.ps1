@@ -41,26 +41,18 @@ Describe 'release package の生成' {
         }
     }
 
-    It 'ZIP と MSI と checksum と manifest を整合する名前で生成する' {
+    It 'MSI と checksum と manifest を整合する名前で生成する' {
         & $script:ScriptPath -Version '1.2.3' -OutputDirectory $script:Output 6> $null
         $manifest = Get-Content -LiteralPath (Join-Path $script:Output 'release-package.json') -Raw | ConvertFrom-Json
+        $manifest.schemaVersion | Should -Be 2
         $manifest.version | Should -Be '1.2.3'
         $manifest.platform | Should -Be 'x64'
         $manifest.publishDirectory.Replace('\', '/') | Should -Be 'publish/x64'
-        $manifest.installerArchive | Should -Be 'SquirrelNotifier-Setup-1.2.3-x64.zip'
         $manifest.msi | Should -Be 'SquirrelNotifier-Setup-1.2.3-x64.msi'
         $checksums = @(Get-Content -LiteralPath (Join-Path $script:Output $manifest.checksums))
-        $checksums.Count | Should -Be 2
-        foreach ($name in @($manifest.installerArchive, $manifest.msi)) {
-            $hash = (Get-FileHash -LiteralPath (Join-Path $script:Output $name) -Algorithm SHA256).Hash
-            $checksums | Should -Contain "$hash  $name"
-        }
-        $expanded = Join-Path $TestDrive 'expanded'
-        Expand-Archive -LiteralPath (Join-Path $script:Output $manifest.installerArchive) -DestinationPath $expanded -Force
-        Get-Content -LiteralPath (Join-Path $expanded 'app.exe') | Should -Be 'publish payload'
-        foreach ($name in @('install.ps1', 'install.cmd', 'uninstall.ps1', 'uninstall.cmd', 'create-shortcuts.ps1', 'create-shortcuts.cmd')) {
-            Test-Path -LiteralPath (Join-Path $expanded $name) | Should -BeTrue
-        }
+        $hash = (Get-FileHash -LiteralPath (Join-Path $script:Output $manifest.msi) -Algorithm SHA256).Hash
+        $checksums | Should -Be @("$hash  $($manifest.msi)")
+        Get-ChildItem -LiteralPath $script:Output -Filter '*.zip' | Should -BeNullOrEmpty
         $global:ReleasePackageTestCalls.Count | Should -Be 3
         $global:ReleasePackageTestCalls[0] | Should -Contain '--self-contained'
         $global:ReleasePackageTestCalls[0] | Should -Contain '/p:Version=1.2.3'

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    実 publish payload、MSI、セットアップ ZIP の build・install・uninstall を検証します。
+    実 publish payload と MSI の build・install・uninstall を検証します。
 #>
 [CmdletBinding()]
 param(
@@ -29,6 +29,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 . (Join-Path $repoRoot 'scripts\Assert-InstalledPayload.ps1')
+. (Join-Path $repoRoot 'scripts\Get-MsiPayloadProductVersion.ps1')
 $runRootFullPath = [System.IO.Path]::GetFullPath($RunRoot)
 $artifactsFullPath = [System.IO.Path]::GetFullPath($ArtifactsDirectory)
 $marker = [System.IO.Path]::DirectorySeparatorChar + 'squirrel-notifier-e2e' + [System.IO.Path]::DirectorySeparatorChar
@@ -61,9 +62,6 @@ $uninstallRegistryPaths = @(
 
 $publishDirectory = Join-Path $runRootFullPath 'publish\x64'
 $msiOutputDirectory = Join-Path $runRootFullPath 'msi'
-$bundleSourceDirectory = Join-Path $runRootFullPath 'bundle-source'
-$bundleDirectory = Join-Path $runRootFullPath 'bundle'
-$zipPath = Join-Path $runRootFullPath 'SquirrelNotifier-Setup-x64.zip'
 $msiPath = $null
 $expectedVersion = 'unknown'
 $dotnetVersion = 'unknown'
@@ -75,7 +73,6 @@ $msiLogPaths = [System.Collections.Generic.List[string]]::new()
 $logLines = [System.Collections.Generic.List[string]]::new()
 $assertions = [System.Collections.Generic.List[string]]::new()
 $observations = [System.Collections.Generic.List[object]]::new()
-$requiredBundleFiles = [System.Collections.Generic.List[string]]::new()
 $cleanupErrors = [System.Collections.Generic.List[string]]::new()
 $startedAt = [DateTimeOffset]::UtcNow
 $failureCategory = $null
@@ -83,8 +80,6 @@ $failureMessage = $null
 $preflightCompleted = $false
 $msiScenarioStarted = $false
 $msiInstallAttempted = $false
-$bundleScenarioStarted = $false
-$bundleInstallAttempted = $false
 $failureState = $null
 $finalState = $null
 $msiTimeoutSeconds = 180
@@ -501,61 +496,6 @@ function Assert-MsiUninstalled {
     $assertions.Add('MSI の silent uninstall 後に製品登録、配置ファイル、タスク、プロセスがないことを確認した。')
 }
 
-function Assert-BundleContents {
-    $expectedFiles = @(
-        'SquirrelNotifier.WinUI3.exe',
-        'install.ps1',
-        'install.cmd',
-        'uninstall.ps1',
-        'uninstall.cmd',
-        'create-shortcuts.ps1',
-        'create-shortcuts.cmd'
-    )
-    foreach ($file in $expectedFiles) {
-        if (-not (Test-Path -LiteralPath (Join-Path $bundleDirectory $file) -PathType Leaf)) {
-            throw [DistributionE2EException]::new('PRODUCT_BUILD_FAILED', "setup ZIP に必須ファイルがありません: $file")
-        }
-        $requiredBundleFiles.Add($file)
-    }
-
-    Assert-PublishedVersion -ExecutablePath (Join-Path $bundleDirectory 'SquirrelNotifier.WinUI3.exe')
-    $assertions.Add('setup ZIP に publish payload、install/uninstall script、shortcut script が含まれることを確認した。')
-}
-
-function Assert-BundleInstalled {
-    $state = Get-InstallationState
-    if (-not $state.task.exists) {
-        throw [DistributionE2EException]::new('PRODUCT_INSTALL_FAILED', 'setup ZIP の install.ps1 実行後に Task Scheduler タスクがありません。')
-    }
-
-    $expectedExecutable = [System.IO.Path]::GetFullPath((Join-Path $bundleDirectory 'SquirrelNotifier.WinUI3.exe'))
-    $actualExecutable = [System.IO.Path]::GetFullPath([string]$state.task.execute)
-    if ($actualExecutable -ne $expectedExecutable) {
-        throw [DistributionE2EException]::new('PRODUCT_INSTALL_FAILED', "setup ZIP の Task Scheduler 実行ファイルが一致しません: $actualExecutable")
-    }
-
-    $observations.Add([ordered]@{
-        phase = 'after-bundle-install'
-        state = $state
-        installedFiles = @()
-    })
-    $assertions.Add('setup ZIP の install.ps1 が Task Scheduler に bundle の EXE を登録した。')
-}
-
-function Assert-BundleUninstalled {
-    $state = Get-InstallationState
-    if ($state.settingsExists -or $state.task.exists) {
-        throw [DistributionE2EException]::new('PRODUCT_INSTALL_FAILED', 'setup ZIP の uninstall.ps1 実行後に設定または Task Scheduler タスクが残っています。')
-    }
-
-    $observations.Add([ordered]@{
-        phase = 'after-bundle-uninstall'
-        state = $state
-        installedFiles = @()
-    })
-    $assertions.Add('setup ZIP の uninstall.ps1 実行後に Task Scheduler タスクがないことを確認した。')
-}
-
 function Write-ArtifactText {
     param(
         [Parameter(Mandatory)]
@@ -584,22 +524,6 @@ function Write-ArtifactJson {
 function Invoke-TestCleanup {
     if (-not $preflightCompleted) {
         return
-    }
-
-    if ($bundleInstallAttempted) {
-        $uninstallScript = Join-Path $bundleDirectory 'uninstall.ps1'
-        if (Test-Path -LiteralPath $uninstallScript -PathType Leaf) {
-            try {
-                Invoke-ExternalCommand `
-                    -FilePath 'pwsh' `
-                    -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $uninstallScript, '-KeepSettings', '-NonInteractive') `
-                    -Label 'setup ZIP cleanup uninstall' `
-                    -FailureCategory 'CLEANUP_FAILED' | Out-Null
-            }
-            catch {
-                $cleanupErrors.Add($_.Exception.Message)
-            }
-        }
     }
 
     if ($msiInstallAttempted -and $null -ne $msiPath -and (Test-Path -LiteralPath $msiPath -PathType Leaf)) {
@@ -639,11 +563,8 @@ function Copy-FailureArtifacts {
         return
     }
 
-    foreach ($source in @($msiPath, $zipPath)) {
-        if ($null -ne $source -and (Test-Path -LiteralPath $source -PathType Leaf)) {
-            $destinationName = if ([System.IO.Path]::GetExtension($source) -eq '.msi') { 'generated-installer.msi' } else { 'generated-setup.zip' }
-            Copy-Item -LiteralPath $source -Destination (Join-Path $artifactsFullPath $destinationName) -Force
-        }
+    if ($null -ne $msiPath -and (Test-Path -LiteralPath $msiPath -PathType Leaf)) {
+        Copy-Item -LiteralPath $msiPath -Destination (Join-Path $artifactsFullPath 'generated-installer.msi') -Force
     }
 }
 
@@ -722,21 +643,14 @@ try {
     }
     $assertions.Add("MSI の ProductVersion が $expectedVersion と一致した。")
 
-    Write-Phase 'setup ZIP の生成と内容検証を開始します。'
-    New-Item -ItemType Directory -Path $bundleSourceDirectory, $bundleDirectory -Force | Out-Null
-    Copy-Item -Path (Join-Path $publishDirectory '*') -Destination $bundleSourceDirectory -Recurse -Force
-    Copy-Item -LiteralPath @(
-        (Join-Path $repoRoot 'scripts\install.ps1'),
-        (Join-Path $repoRoot 'scripts\install.cmd'),
-        (Join-Path $repoRoot 'scripts\uninstall.ps1'),
-        (Join-Path $repoRoot 'scripts\uninstall.cmd'),
-        (Join-Path $repoRoot 'scripts\create-shortcuts.ps1'),
-        (Join-Path $repoRoot 'scripts\create-shortcuts.cmd')
-    ) -Destination $bundleSourceDirectory -Force
-    Compress-Archive -Path (Join-Path $bundleSourceDirectory '*') -DestinationPath $zipPath -Force
-    Expand-Archive -LiteralPath $zipPath -DestinationPath $bundleDirectory -Force
-    Assert-BundleContents
-    Write-Phase 'setup ZIP の内容検証が完了しました。'
+    # リリースの公開前の検証と同じ方法で、MSI の中の版を導入せずに読めることを確認する。
+    Write-Phase 'MSI の展開と版の読み取りを開始します。'
+    $extractedVersion = Get-MsiPayloadProductVersion -MsiPath $msiPath -ExtractDirectory (Join-Path $runRootFullPath 'msi-payload')
+    if ($extractedVersion -cne $publishedProductVersion) {
+        throw [DistributionE2EException]::new('PRODUCT_BUILD_FAILED', "MSI の中の ProductVersion が publish payload と一致しません: expected=$publishedProductVersion, actual=$extractedVersion")
+    }
+    $assertions.Add('MSI を導入せずに展開し、実行ファイルの ProductVersion が publish payload と一致した。')
+    Write-Phase 'MSI の展開と版の読み取りが完了しました。'
 
     Write-Phase '隔離した MSI major upgrade の検証を開始します。'
     Invoke-ExternalCommand `
@@ -758,37 +672,6 @@ try {
     Assert-MsiUninstalled
     Write-Phase 'MSI silent uninstall の検証が完了しました。'
     $msiInstallAttempted = $false
-
-    $bundleScenarioStarted = $true
-    $bundleInstallAttempted = $true
-    Write-Phase 'setup ZIP install.ps1 の検証を開始します。'
-    Invoke-ExternalCommand `
-        -FilePath 'pwsh' `
-        -Arguments @(
-            '-NoProfile',
-            '-ExecutionPolicy', 'Bypass',
-            '-File', (Join-Path $bundleDirectory 'install.ps1'),
-            '-ExePath', (Join-Path $bundleDirectory 'SquirrelNotifier.WinUI3.exe'),
-            '-NonInteractive'
-        ) `
-        -Label 'setup ZIP install.ps1' `
-        -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
-    Assert-BundleInstalled
-    Write-Phase 'setup ZIP install.ps1 の検証が完了しました。'
-    Invoke-ExternalCommand `
-        -FilePath 'pwsh' `
-        -Arguments @(
-            '-NoProfile',
-            '-ExecutionPolicy', 'Bypass',
-            '-File', (Join-Path $bundleDirectory 'uninstall.ps1'),
-            '-KeepSettings',
-            '-NonInteractive'
-        ) `
-        -Label 'setup ZIP uninstall.ps1' `
-        -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
-    $bundleInstallAttempted = $false
-    Assert-BundleUninstalled
-    Write-Phase 'setup ZIP uninstall.ps1 の検証が完了しました。'
 }
 catch [DistributionE2EException] {
     $failureCategory = $_.Exception.Category
@@ -844,14 +727,13 @@ finally {
             msiProductVersion = $msiProductVersion
         })
         Write-ArtifactJson -Name 'distribution.json' -Value ([ordered]@{
-            schemaVersion = 1
+            schemaVersion = 2
             scenarioId = $manifest.id
             expectedVersion = $expectedVersion
             publishFileCount = $publishFileCount
             publishedFileVersion = $publishedFileVersion
             publishedProductVersion = $publishedProductVersion
             msiProductVersion = $msiProductVersion
-            bundleRequiredFiles = @($requiredBundleFiles)
             observations = @($observations)
             failureState = $failureState
             finalState = $finalState
@@ -859,13 +741,11 @@ finally {
             cleanupErrors = @($cleanupErrors)
         })
         Write-ArtifactJson -Name 'distribution-cleanup.json' -Value ([ordered]@{
-            schemaVersion = 1
+            schemaVersion = 2
             phase = 'headless'
             success = ($cleanupErrors.Count -eq 0)
             msiScenarioStarted = $msiScenarioStarted
             msiInstallAttempted = $msiInstallAttempted
-            bundleScenarioStarted = $bundleScenarioStarted
-            bundleInstallAttempted = $bundleInstallAttempted
             errors = @($cleanupErrors)
             completedAt = $completedAt
         })
@@ -894,7 +774,7 @@ finally {
                 startedAt = $startedAt
                 completedAt = $completedAt
                 durationMilliseconds = [Math]::Max(0, ($completedAt - $startedAt).TotalMilliseconds)
-                artifactHints = @('sanitized.log', 'distribution.json', 'distribution-cleanup.json', 'versions.json', 'msi-msi-install.log', 'msi-msi-uninstall.log', 'generated-installer.msi', 'generated-setup.zip')
+                artifactHints = @('sanitized.log', 'distribution.json', 'distribution-cleanup.json', 'versions.json', 'msi-msi-install.log', 'msi-msi-uninstall.log', 'generated-installer.msi')
             })
         }
     }

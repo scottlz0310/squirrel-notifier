@@ -102,7 +102,6 @@ Write-Host "Quick commands:" -ForegroundColor Cyan
 Write-Host "  • Format code:  dotnet format winui3/SquirrelNotifier.WinUI3.sln" -ForegroundColor White
 Write-Host "  • Build:        dotnet build winui3/SquirrelNotifier.WinUI3.sln -c Release /p:Platform=x64" -ForegroundColor White
 Write-Host "  • Run tests:    dotnet test winui3/SquirrelNotifier.WinUI3.sln" -ForegroundColor White
-Write-Host "  • Install app:  .\scripts\install.ps1 -StartMinimized" -ForegroundColor White
 Write-Host ""
 
 if (-not $SkipHooks) {

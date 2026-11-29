@@ -52,7 +52,7 @@ component 自体の詳細な contract test は各 component repository が所有
 
 Phase 1 は `windows-2025` で実行し、対話デスクトップを必要としない次の境界を検証する。
 
-- 実 publish payload、MSI、セットアップ Zip の生成
+- 実 publish payload、MSI の生成
 - MSI の silent install / uninstall、配置先、製品 version、後始末
 - PATH / PATHEXT と `.exe` / `.cmd` / `.bat` のプロセス起動
 - version pin した mcp-resource-subscriber の CLI 引数と出力契約
@@ -110,7 +110,7 @@ working directory を loopback fake Gateway、dummy subscriber、dummy launcher 
 | Scenario ID | 検証内容 |
 |---|---|
 | review-event-flow | Running / Stopped / Error からの `enqueue_review`、5 件の重複排除済み通知、複数 URI の分離、dummy launcher の引数・作業ディレクトリ |
-| distribution-install | 実 publish payload、MSI、setup ZIP の build、silent install / uninstall、version、cleanup |
+| distribution-install | 実 publish payload、MSI の build、silent install / uninstall、version、cleanup |
 
 ### 非対象
 
@@ -237,7 +237,7 @@ cleanup は PowerShell の `finally` から必ず実行し、次を順番に処�
 
 1. Squirrel Notifier、dummy process、subscriber の終了
 2. Task Scheduler 登録の解除
-3. MSI / setup bundle の uninstall
+3. MSI の uninstall
 4. test user の `%LOCALAPPDATA%\SquirrelNotifier` と token cache の削除
 5. fake endpoint と一時 port の解放
 6. 専用 root の削除
@@ -298,7 +298,7 @@ artifact は成功判定の正本にしない。workflow の exit code と `resu
 | `DEPENDENCY_ACQUISITION_FAILED` | SDK、tool、固定 artifact の取得失敗 | CI / dependency 管理 |
 | `CONTRACT_VERSION_MISMATCH` | version pin または公開 CLI / payload 契約の不一致 | 対象 component |
 | `TEST_HARNESS_FAILED` | fixture、fake endpoint、assertion harness 自体の欠陥 | squirrel-notifier E2E |
-| `PRODUCT_BUILD_FAILED` | publish、MSI、bundle の生成失敗 | squirrel-notifier |
+| `PRODUCT_BUILD_FAILED` | publish、MSI の生成失敗 | squirrel-notifier |
 | `PRODUCT_INSTALL_FAILED` | install、launch、uninstall の製品不具合 | squirrel-notifier |
 | `PRODUCT_CONTRACT_MISMATCH` | 状態、error classification、通知モデル、launcher 引数の不一致 | squirrel-notifier |
 | `SECURITY_SECRET_EXPOSURE` | log、settings、screenshot、artifact への機密値露出 | 該当 component / harness |
@@ -331,7 +331,7 @@ Invoke-E2E.ps1 は #307 の resume 境界、#222 の subscriber / gateway / 認�
 enqueue / 通知モデル / dummy launcher 境界を対象にした Phase 1 の entrypoint である。
 配布物、MSI、Task Scheduler、silent install / uninstall を跨ぐ `distribution-install`
 scenario は #221 で実装した。release workflow と同じ publish / WiX 経路を使い、既存の
-インストール状態を変更しない preflight と、失敗時の MSI / setup ZIP artifact を備える。
+インストール状態を変更しない preflight と、失敗時の MSI artifact を備える（セットアップ Zip の生成と導入は、#569 の配布終了で削除した）。
 
 ローカル実行は管理者権限を暗黙要求しない。MSI install 等で権限が必要な scenario は開始前に
 preflight し、不足時は途中まで実行せず明確な failure reason を返す。

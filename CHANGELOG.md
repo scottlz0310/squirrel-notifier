@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - トレイメニューの「アプリの更新を確認」は、結果のダイアログを見られるようにウィンドウを開いてから確認するようにした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 - MSI 版と MSIX 版を併用できないようにした。MSIX 版がインストールされていると MSI の新規インストールは中止し、MSI 版がインストールされた環境で MSIX 版を起動すると、案内を表示して何も開始せずに終了する。導入済みの MSI 版の更新と削除はできる。MSIX 版の表示名は、MSI 版と見分けられるように `Squirrel Notifier (MSIX)` にした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
 
+### Removed
+
+- セットアップ ZIP（`SquirrelNotifier-Setup-<version>-x64.zip`）の配布と、同梱していた `install` / `uninstall` / `create-shortcuts` のスクリプトを廃止した。配布は MSI を使う。ZIP で導入した環境は、アプリを終了して展開フォルダの `uninstall.cmd -KeepSettings` を実行し、フォルダを削除してから MSI をインストールする（設定は引き継がれる。[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+
 ### Fixed
 
 - agy の tool が失敗した場合（`ERROR` 状態）に、実行ウィンドウへ何も表示されなかったため、`[tool] <名前> 失敗` の行を表示するようにした（[#536](https://github.com/scottlz0310/squirrel-notifier/issues/536)）。

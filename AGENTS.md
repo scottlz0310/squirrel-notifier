@@ -57,11 +57,7 @@ WinUI 3 アプリは .NET SDK を使用してビルドしてください:
 ```powershell
 dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 ```
-テストは xUnit で `dotnet test winui3/SquirrelNotifier.WinUI3.sln` を実行します。CI と同じフォーマットルールを適用するためにコミット前に `dotnet format winui3/SquirrelNotifier.WinUI3.sln` を実行してください。ビルド済みバイナリをタスクスケジューラーに登録するには:
-```powershell
-.\scripts\install.ps1 -StartMinimized
-```
-登録解除は `.\scripts\uninstall.ps1` を使用します。
+テストは xUnit で `dotnet test winui3/SquirrelNotifier.WinUI3.sln` を実行します。CI と同じフォーマットルールを適用するためにコミット前に `dotnet format winui3/SquirrelNotifier.WinUI3.sln` を実行してください。自動起動タスクの登録と解除は、アプリの設定画面の「自動起動」で行います。
 
 ### MCP サーバー設定（リポジトリスコープ）
 
@@ -87,4 +83,4 @@ xUnit と FluentAssertions を用いて `winui3/SquirrelNotifier.WinUI3.Tests` �
 - 公開済みリリースの本文を後から貼り直す場合は `Reapply Release Notes` ワークフローを使います。既定は preview（job summary / artifact）で、`apply: true` を指定したときのみ上書きします。
 
 ### セキュリティと設定のヒント
-シークレット（API トークン等）はソースコードに含めないでください。ユーザ固有の設定は `%LocalAppData%\SquirrelNotifier\settings.json` を使用することを推奨します。スクリプトは Windows ホストを前提としているため、タスクスケジューラーへ登録・変更する場合は管理者権限の PowerShell から実行してください。依存関係は Renovate 等で最新化してください。ただし、`winui3/Directory.Packages.props` でのマニフェスト変更は WinUI SDK の互換性を壊す恐れがあるため慎重にレビューしてください。
+シークレット（API トークン等）はソースコードに含めないでください。ユーザ固有の設定は `%LocalAppData%\SquirrelNotifier\settings.json` を使用することを推奨します。スクリプトは Windows ホストを前提としています。依存関係は Renovate 等で最新化してください。ただし、`winui3/Directory.Packages.props` でのマニフェスト変更は WinUI SDK の互換性を壊す恐れがあるため慎重にレビューしてください。

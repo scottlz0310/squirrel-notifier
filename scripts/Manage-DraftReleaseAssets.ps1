@@ -14,6 +14,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Assert-ReleasePackageFiles.ps1')
+. (Join-Path $PSScriptRoot 'Get-MsiPayloadProductVersion.ps1')
 & (Join-Path $PSScriptRoot 'Assert-ReleaseVersion.ps1') -Version $Version
 $tag = "v$Version"
 $info = gh release view $tag --repo $Repository --json tagName,targetCommitish,isDraft,body
@@ -22,7 +23,7 @@ $release = $info | ConvertFrom-Json
 if (-not $release.isDraft -or $release.tagName -cne $tag -or $release.targetCommitish -cne $TargetSha) {
     throw "固定 SHA の draft Release ではありません: $Repository $tag"
 }
-$names = @("SquirrelNotifier-Setup-$Version-x64.zip", "SquirrelNotifier-Setup-$Version-x64.msi", 'checksums-x64.txt')
+$names = @("SquirrelNotifier-Setup-$Version-x64.msi", 'checksums-x64.txt')
 
 if ($Action -eq 'Attach') {
     Assert-ReleasePackageFiles -Directory $Directory -Version $Version
@@ -44,21 +45,12 @@ else {
         if ($LASTEXITCODE -ne 0) { throw "draft の成果物を取得できません: $name" }
     }
     Assert-ReleasePackageFiles -Directory $Directory -Version $Version
-    $msi = Join-Path $Directory $names[1]
+    $msi = Join-Path $Directory $names[0]
     pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test-msi-major-upgrade.ps1') -MsiPath $msi -ExpectedVersion $Version
     if ($LASTEXITCODE -ne 0) { throw "draft の MSI 検証に失敗しました: $tag" }
 
-    $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $Directory $names[0]))
-    $binary = Join-Path $Directory 'SquirrelNotifier.WinUI3.exe'
-    try {
-        $inputStream = $archive.GetEntry('SquirrelNotifier.WinUI3.exe').Open()
-        $outputStream = [IO.File]::Create($binary)
-        try { $inputStream.CopyTo($outputStream) }
-        finally { $outputStream.Dispose(); $inputStream.Dispose() }
-    }
-    finally { $archive.Dispose() }
-    $actualVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary).ProductVersion
+    $actualVersion = Get-MsiPayloadProductVersion -MsiPath $msi -ExtractDirectory (Join-Path $Directory 'msi-payload')
     if ($actualVersion -cne "$Version+$TargetSha") {
-        throw "setup ZIP の ProductVersion が対象 SHA と一致しません: $actualVersion"
+        throw "MSI の中の実行ファイルの ProductVersion が対象 SHA と一致しません: $actualVersion"
     }
 }

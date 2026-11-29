@@ -72,55 +72,22 @@ dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 
 #### 配布物
 
-リリースページ（例: https://github.com/scottlz0310/squirrel-notifier/releases/latest ）に以下の x64 向け配布物を公開しています（0.1.0 以降）：
+リリースページ（例: https://github.com/scottlz0310/squirrel-notifier/releases/latest ）で、x64 向けの **MSI インストーラー**（`SquirrelNotifier-Setup-<version>-x64.msi`）を公開しています。ダブルクリックでインストールできます。
 
-- **MSI インストーラー**（`SquirrelNotifier-Setup-<version>-x64.msi`）: ウィザード形式のインストーラー。ダブルクリックで実行できます。環境によってはインストール完了後に自動起動タスクが登録されない場合があります（その場合はセットアップ Zip の `install.cmd` から登録してください）。
-- **セットアップ Zip**（`SquirrelNotifier-Setup-<version>-x64.zip`）: 実行ファイルと `install.cmd` / `install.ps1` / `uninstall.cmd` / `uninstall.ps1` / `create-shortcuts.cmd` / `create-shortcuts.ps1` を同梱。
+- 現在のユーザー向けに `%LocalAppData%\Programs\SquirrelNotifier` へインストールし、スタートメニューにショートカットを作成します。
+- 新規インストール時に、ログオン時の自動起動タスクを登録します。環境によっては登録されない場合があります。その場合は、アプリの設定画面の「自動起動」で有効にします。
 
-#### タスクスケジューラ登録
+#### アンインストール
 
-セットアップ Zip を展開したフォルダで `install.cmd` を実行してください（PowerShell の ExecutionPolicy に関わらず動作します）:
+Windows の「設定 > アプリ > インストールされているアプリ」で Squirrel Notifier をアンインストールします。自動起動タスクも削除します。設定とログは `%LocalAppData%\SquirrelNotifier` にあり、インストーラーは削除しません。不要な場合は手動で削除します。
 
-```cmd
-REM トレイに最小化して自動起動を設定（推奨）
-install.cmd -StartMinimized
+#### 以前のセットアップ Zip を使っている場合
 
-REM 標準インストール（ログイン時にウィンドウ表示）
-install.cmd
-```
+セットアップ Zip の配布は終了しました。MSI へ乗り換えるには、次の順で操作します。設定は引き継がれます。
 
-PowerShell スクリプトを直接実行することもできます:
-
-```powershell
-# トレイに最小化してインストール（推奨）
-.\install.ps1 -StartMinimized
-
-# カスタムパスを指定してインストール
-.\install.ps1 -ExePath "C:\Path\To\SquirrelNotifier.WinUI3.exe" -StartMinimized
-```
-
-インストールすると、次回のログインから自動的に起動します。
-
-#### ショートカット作成（必要に応じて）
-展開したセットアップ Zip に含まれる `create-shortcuts.cmd` を使って、スタートメニューやデスクトップにショートカットを作成できます:
-
-```cmd
-REM スタートメニューにショートカットを作成
-create-shortcuts.cmd
-
-REM トレイ起動用ショートカットをスタートメニューとデスクトップに作成
-create-shortcuts.cmd -Tray -Desktop
-```
-
-### アンインストール
-
-```cmd
-REM タスクと設定を削除
-uninstall.cmd
-
-REM タスクのみ削除（設定は保持）
-uninstall.cmd -KeepSettings
-```
+1. アプリを終了します。
+2. Zip を展開したフォルダで `uninstall.cmd -KeepSettings` を実行し、自動起動タスクを解除します。
+3. 展開したフォルダを削除して、MSI をインストールします。
 
 ### 手動起動
 
@@ -277,7 +244,7 @@ Phase 1 の全 scenario は同じ entrypoint から実行され、配布物だ�
 
     pwsh -File .\tests\e2e\scripts\Invoke-E2E.ps1 -Phase Headless -Scenario distribution-install
 
-配布物 E2E は実 publish payload、MSI、setup ZIP の生成から silent install / uninstall、
+配布物 E2E は実 publish payload、MSI の生成から silent install / uninstall、
 version、製品登録、Task Scheduler、cleanup までを検証します。既存インストールや
 実行中プロセスを検出した場合は変更せず失敗します。
 
