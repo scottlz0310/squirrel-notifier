@@ -10,31 +10,47 @@ namespace SquirrelNotifier.WinUI3.Tests.Services;
 
 public class MsiProductQueryTests
 {
-    [Theory]
-    [InlineData(0u, true)]
-    [InlineData(259u, false)]
-    public void IsInstalled_ShouldInterpretEnumerationResult(uint enumerationResult, bool expected)
-    {
-        string? queried = null;
+    private const uint _errorNoMoreItems = 259;
 
-        bool result = MsiProductQuery.IsInstalled(upgradeCode =>
-        {
-            queried = upgradeCode;
-            return enumerationResult;
-        });
+    [Theory]
+    [InlineData(new int[0], false)]
+    [InlineData(new[] { 5 }, true)]
+    [InlineData(new[] { 1 }, false)] // 広告登録だけ
+    [InlineData(new[] { 2 }, false)] // 別の利用者に導入されている
+    [InlineData(new[] { -1 }, false)] // 不明
+    [InlineData(new[] { 1, 5 }, true)]
+    public void IsInstalled_ShouldCountOnlyProductsInstalledForCurrentUser(int[] productStates, bool expected)
+    {
+        List<string> upgradeCodes = [];
+
+        bool result = MsiProductQuery.IsInstalled(
+            (upgradeCode, index) =>
+            {
+                upgradeCodes.Add(upgradeCode);
+                return index < productStates.Length ? (0u, $"product-{index}") : (_errorNoMoreItems, string.Empty);
+            },
+            productCode => productStates[int.Parse(productCode["product-".Length..], System.Globalization.CultureInfo.InvariantCulture)]);
 
         result.Should().Be(expected);
-        queried.Should().Be(MsiProductQuery.UpgradeCode);
+        upgradeCodes.Should().NotBeEmpty().And.OnlyContain(code => code == MsiProductQuery.UpgradeCode);
     }
 
     [Theory]
     [InlineData(87u)]
     [InlineData(1610u)]
-    public void IsInstalled_ShouldThrowWithErrorCodeWhenQueryFails(uint enumerationResult)
+    public void IsInstalled_ShouldThrowWithErrorCodeWhenEnumerationFails(uint enumerationResult)
     {
-        Action query = () => MsiProductQuery.IsInstalled(_ => enumerationResult);
+        Action query = () => MsiProductQuery.IsInstalled((_, _) => (enumerationResult, string.Empty), _ => 5);
 
         query.Should().Throw<InvalidOperationException>().WithMessage($"*{enumerationResult}*");
+    }
+
+    [Fact]
+    public void IsInstalled_ShouldThrowWhenProductStateQueryRejectsProductCode()
+    {
+        Action query = () => MsiProductQuery.IsInstalled((_, _) => (0u, "broken"), _ => -2);
+
+        query.Should().Throw<InvalidOperationException>().WithMessage("*MsiQueryProductState*");
     }
 
     [Fact]
