@@ -27,6 +27,7 @@ public sealed class AppUpdateTests : IDisposable
     {
         // パッケージ化していない場合（MSI）と、.appinstaller 以外で導入した場合
         Mock<IPackageUpdateAccessor>? accessor = isPackaged ? new Mock<IPackageUpdateAccessor>() : null;
+        accessor?.SetupGet(a => a.CurrentVersion).Returns(new Version(1, 0, 0, 0));
         using AppUpdate update = Create(accessor?.Object, "{\"tag_name\":\"v99.0.0\",\"html_url\":\"https://example.com/r\"}");
 
         await update.Check.CheckAsync(true, ShowAndCloseAsync);
@@ -140,6 +141,24 @@ public sealed class AppUpdateTests : IDisposable
         _operations.Should().Equal("background-check");
         await update.CheckInBackgroundAsync();
         _notices.Should().ContainSingle().Which.Message.Should().Contain(usesAppInstaller ? "2.0.0" : "99.0.0");
+    }
+
+    // パッケージ版はパッケージの版、それ以外は実行ファイルの版を表示する
+    [Theory]
+    [InlineData(null, "1.0.0")]
+    [InlineData("3.4.5.0", "3.4.5")]
+    public void CurrentVersionText_ShouldShowRunningVersion(string? packageVersion, string expected)
+    {
+        Mock<IPackageUpdateAccessor>? accessor = null;
+        if (packageVersion is not null)
+        {
+            accessor = CreateAccessor();
+            accessor.SetupGet(a => a.CurrentVersion).Returns(new Version(packageVersion));
+        }
+
+        using AppUpdate update = Create(accessor?.Object, string.Empty);
+
+        update.CurrentVersionText.Should().Be(expected);
     }
 
     [Fact]

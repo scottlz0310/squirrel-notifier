@@ -22,6 +22,9 @@ internal sealed class AutoUpdateService : IDisposable
         _currentVersion = currentVersionOverride ?? Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0, 0);
     }
 
+    /// <summary>Gets 比較に使う実行中の版.</summary>
+    public Version CurrentVersion => _currentVersion;
+
     public async Task<AutoUpdateResult> CheckForUpdatesAsync(CancellationToken cancellationToken)
     {
         const int maxAttempts = 3;
