@@ -78,7 +78,7 @@
     -->
     <!--
       /SC ONLOGON は非昇格プロセスからは Access denied になる環境があるため Return="ignore" にする (#79)。
-      インストール後はアプリ内 UI または Setup Zip の install.cmd / install.ps1 からタスク登録可能。
+      インストール後はアプリの設定画面の「自動起動」からタスクを登録できる。
       [System64Folder] を使い 64-bit schtasks.exe を明示する。
     -->
     <SetProperty Id="RegisterScheduledTask"

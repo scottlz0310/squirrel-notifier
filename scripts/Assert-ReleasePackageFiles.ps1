@@ -5,7 +5,7 @@ function Assert-ReleasePackageFiles {
     )
 
     & (Join-Path $PSScriptRoot 'Assert-ReleaseVersion.ps1') -Version $Version
-    $names = @("SquirrelNotifier-Setup-$Version-x64.zip", "SquirrelNotifier-Setup-$Version-x64.msi")
+    $names = @("SquirrelNotifier-Setup-$Version-x64.msi")
     $checksums = Join-Path $Directory 'checksums-x64.txt'
     $hashes = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($line in Get-Content -LiteralPath $checksums) {
@@ -26,17 +26,5 @@ function Assert-ReleasePackageFiles {
         if ($actual -ne $hashes[$name]) {
             throw "release asset の checksum が一致しません: $name"
         }
-    }
-
-    $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $Directory $names[0]))
-    try {
-        foreach ($required in @('SquirrelNotifier.WinUI3.exe', 'install.ps1', 'install.cmd', 'uninstall.ps1', 'uninstall.cmd', 'create-shortcuts.ps1', 'create-shortcuts.cmd')) {
-            if (@($archive.Entries | Where-Object FullName -CEQ $required).Count -ne 1) {
-                throw "setup ZIP に必要なファイルが一意に存在しません: $required"
-            }
-        }
-    }
-    finally {
-        $archive.Dispose()
     }
 }

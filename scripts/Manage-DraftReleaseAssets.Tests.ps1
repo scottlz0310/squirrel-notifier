@@ -1,12 +1,14 @@
 BeforeAll {
     $script:ScriptPath = Join-Path $PSScriptRoot 'Manage-DraftReleaseAssets.ps1'
+    . (Join-Path $PSScriptRoot 'Get-MsiPayloadProductVersion.ps1')
+    function pwsh { param([Parameter(ValueFromRemainingArguments)][string[]]$Arguments) }
     function gh { param([Parameter(ValueFromRemainingArguments)][string[]]$Arguments) }
     function Invoke-Assets([string]$Action = 'Attach') {
         & $script:ScriptPath -Action $Action -Repository 'owner/repo' -Version '1.2.3' -TargetSha ('a' * 40) -Directory $script:Directory -NotesPath $script:NotesPath
     }
 }
 AfterAll {
-    Remove-Variable -Scope Global -Name DraftAssetsTestRelease, DraftAssetsTestFailure
+    Remove-Variable -Scope Global -Name DraftAssetsTestRelease, DraftAssetsTestFailure, DraftAssetsTestMsiExit, DraftAssetsTestMsiVersion -ErrorAction SilentlyContinue
 }
 Describe 'draft の添付と再取得' {
     BeforeEach {
@@ -20,18 +22,10 @@ Describe 'draft の添付と再取得' {
             if ($Arguments[1] -eq 'view') { $global:DraftAssetsTestRelease | ConvertTo-Json }
         }
         New-Item -ItemType Directory -Path $script:Directory | Out-Null
-        $zip = Join-Path $script:Directory 'SquirrelNotifier-Setup-1.2.3-x64.zip'
-        $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
-        try {
-            foreach ($name in @('SquirrelNotifier.WinUI3.exe', 'install.ps1', 'install.cmd', 'uninstall.ps1', 'uninstall.cmd', 'create-shortcuts.ps1', 'create-shortcuts.cmd')) {
-                $archive.CreateEntry($name) | Out-Null
-            }
-        }
-        finally { $archive.Dispose() }
         Set-Content (Join-Path $script:Directory 'SquirrelNotifier-Setup-1.2.3-x64.msi') 'MSI fixture'
-        @('SquirrelNotifier-Setup-1.2.3-x64.zip', 'SquirrelNotifier-Setup-1.2.3-x64.msi') | ForEach-Object {
-            "$((Get-FileHash -LiteralPath (Join-Path $script:Directory $_)).Hash)  $_"
-        } | Set-Content (Join-Path $script:Directory 'checksums-x64.txt')
+        $name = 'SquirrelNotifier-Setup-1.2.3-x64.msi'
+        "$((Get-FileHash -LiteralPath (Join-Path $script:Directory $name)).Hash)  $name" |
+            Set-Content (Join-Path $script:Directory 'checksums-x64.txt')
     }
     It '公開済みと異なるタグと異なる SHA は更新しない: <Field>' -ForEach @(
         @{ Field = 'isDraft'; Value = $false }
@@ -55,6 +49,24 @@ Describe 'draft の添付と再取得' {
         $global:DraftAssetsTestFailure = 'download'
         { Invoke-Assets Verify } | Should -Throw '*成果物を取得できません*'
         Should -Invoke gh -Times 2 -Exactly
+    }
+    It '再取得した MSI の中の版が対象 SHA と一致すれば成功する' {
+        Mock pwsh { $global:LASTEXITCODE = 0 }
+        Mock Get-MsiPayloadProductVersion { '1.2.3+' + ('a' * 40) }
+        { Invoke-Assets Verify } | Should -Not -Throw
+        Should -Invoke gh -Times 3 -Exactly
+        Should -Invoke Get-MsiPayloadProductVersion -Times 1 -Exactly -ParameterFilter { $MsiPath -like '*SquirrelNotifier-Setup-1.2.3-x64.msi' }
+    }
+    It '再取得した MSI の検証の失敗を伝える: <Case>' -ForEach @(
+        @{ Case = 'upgrade'; ExitCode = 1; Version = '1.2.3+' + ('a' * 40); Message = '*draft の MSI 検証に失敗*' }
+        @{ Case = 'other-sha'; ExitCode = 0; Version = '1.2.3+' + ('b' * 40); Message = '*対象 SHA と一致しません*' }
+        @{ Case = 'no-sha'; ExitCode = 0; Version = '1.2.3'; Message = '*対象 SHA と一致しません*' }
+    ) {
+        $global:DraftAssetsTestMsiExit = $ExitCode
+        $global:DraftAssetsTestMsiVersion = $Version
+        Mock pwsh { $global:LASTEXITCODE = $global:DraftAssetsTestMsiExit }
+        Mock Get-MsiPayloadProductVersion { $global:DraftAssetsTestMsiVersion }
+        { Invoke-Assets Verify } | Should -Throw $Message
     }
     It '成果物が無ければアップロードしない' {
         $script:Directory = Join-Path $TestDrive 'missing-assets'

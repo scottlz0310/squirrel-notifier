@@ -54,7 +54,6 @@ jobs:
         with:
           name: release-payload-x64
           path: |
-            release-output/*.zip
             release-output/*.msi
             release-output/checksums-x64.txt
           if-no-files-found: error

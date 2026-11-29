@@ -2,23 +2,15 @@
 
 ## インストール
 
-### MSI インストーラー（推奨）
+### MSI インストーラー
 `SquirrelNotifier-Setup-{{VERSION}}-x64.msi` をダウンロードしてダブルクリックで実行してください。
 
-> **注意:** 環境によっては自動起動タスクの登録がスキップされる場合があります（インストール自体は正常に完了します）。タスクを登録する場合はインストール後にセットアップ Zip 内の `install.cmd` を実行するか、アプリの Settings 画面からタスクを登録してください。
+> **注意:** 環境によっては自動起動タスクの登録がスキップされる場合があります（インストール自体は正常に完了します）。その場合は、アプリの設定画面の「自動起動」を有効にしてください。
 
-### セットアップ Zip
-`SquirrelNotifier-Setup-{{VERSION}}-x64.zip` を展開後、`install.cmd`（または `install.ps1`）を実行してください：
+### 以前のセットアップ Zip を使っている場合
+セットアップ Zip の配布は終了しました。アプリを終了し、展開したフォルダで `uninstall.cmd -KeepSettings` を実行してからフォルダを削除し、MSI をインストールしてください。設定は引き継がれます。
 
-```cmd
-rem ダブルクリック、またはコマンドプロンプトから実行
-install.cmd -StartMinimized
-```
-
-```powershell
-# PowerShell から直接実行する場合
-.\install.ps1 -StartMinimized
-```
+`create-shortcuts.cmd` で作ったショートカットは残ります。スタートメニュー（`%AppData%\Microsoft\Windows\Start Menu\Programs` の直下）とデスクトップの、展開先を指す `Squirrel Notifier.lnk` を削除し、MSI が作るスタートメニューの「Squirrel Notifier」フォルダの項目から起動してください。
 
 ---
 

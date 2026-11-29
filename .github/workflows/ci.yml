@@ -145,7 +145,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # #221: 実 publish payload、MSI、setup ZIP の build / silent install / uninstall。
+  # #221: 実 publish payload、MSI の build / silent install / uninstall。
   # 既存の headless E2E と並列に実行し、Phase 1 の壁時計を直列化で増加させない。
   distribution-e2e:
     runs-on: windows-2025

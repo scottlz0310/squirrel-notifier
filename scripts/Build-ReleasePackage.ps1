@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    x64 の publish、MSI、setup ZIP、checksum を同じ手順で生成します。
+    x64 の publish、MSI、checksum を同じ手順で生成します。
 #>
 [CmdletBinding()]
 param(
@@ -22,7 +22,6 @@ $majorUpgradeScript = Join-Path $repoRoot 'scripts\test-msi-major-upgrade.ps1'
 $outputRoot = [System.IO.Path]::GetFullPath($OutputDirectory)
 $publishDirectory = Join-Path $outputRoot "publish\$Platform"
 $msiDirectory = Join-Path $outputRoot "msi\$Platform"
-$bundleDirectory = Join-Path $outputRoot "installer\$Platform"
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
     $Version = & (Join-Path $PSScriptRoot 'Get-ProjectVersion.ps1') -ProjectPath $projectPath
@@ -39,7 +38,7 @@ if ($wixVersion -notmatch '^7\.') {
     throw "WiX CLI 7.x が必要です。検出値: $wixVersion"
 }
 
-New-Item -ItemType Directory -Path $publishDirectory, $msiDirectory, $bundleDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $publishDirectory, $msiDirectory -Force | Out-Null
 
 dotnet publish $projectPath `
     --configuration Release `
@@ -73,40 +72,20 @@ if ($LASTEXITCODE -ne 0) {
     throw 'MSI MajorUpgrade 検証に失敗しました。'
 }
 
-Copy-Item -Path (Join-Path $publishDirectory '*') -Destination $bundleDirectory -Recurse -Force
-Copy-Item -LiteralPath @(
-    (Join-Path $repoRoot 'scripts\install.ps1'),
-    (Join-Path $repoRoot 'scripts\install.cmd'),
-    (Join-Path $repoRoot 'scripts\uninstall.ps1'),
-    (Join-Path $repoRoot 'scripts\uninstall.cmd'),
-    (Join-Path $repoRoot 'scripts\create-shortcuts.ps1'),
-    (Join-Path $repoRoot 'scripts\create-shortcuts.cmd')
-) -Destination $bundleDirectory -Force
-
-$archiveName = "SquirrelNotifier-Setup-$Version-$Platform.zip"
-$archivePath = Join-Path $outputRoot $archiveName
-Compress-Archive -Path (Join-Path $bundleDirectory '*') -DestinationPath $archivePath -Force
-
 $msiName = "SquirrelNotifier-Setup-$Version-$Platform.msi"
 $msiPath = Join-Path $outputRoot $msiName
 Copy-Item -LiteralPath $msi.FullName -Destination $msiPath -Force
 
 $checksumName = "checksums-$Platform.txt"
 $checksumPath = Join-Path $outputRoot $checksumName
-$archiveHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
 $msiHash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash
-$checksumLines = @(
-    "$archiveHash  $archiveName"
-    "$msiHash  $msiName"
-)
-$checksumLines | Set-Content -LiteralPath $checksumPath -Encoding ascii
+"$msiHash  $msiName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
 
 $manifest = [ordered]@{
-    schemaVersion = 1
+    schemaVersion = 2
     version = $Version
     platform = $Platform
     publishDirectory = [System.IO.Path]::GetRelativePath($outputRoot, $publishDirectory)
-    installerArchive = $archiveName
     msi = $msiName
     checksums = $checksumName
     createdAt = [DateTimeOffset]::UtcNow.ToString('O')

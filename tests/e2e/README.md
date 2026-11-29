@@ -34,7 +34,7 @@ retry なしで実行します。scenario ごとに RUNNER_TEMP 配下の専用 
 | subscriber-gateway-contract | 実 subscriber の引数、success、404、401、500、接続拒否の契約 |
 | gateway-auth-flow | `.cmd` / `.bat` 解決、device flow、token cache 後の再購読 |
 | review-event-flow | 購読開始、`enqueue_review`、InitialText / FinalText の重複排除、通知モデル、dummy launcher |
-| distribution-install | 実 publish payload、MSI、setup ZIP の build、silent install / uninstall、major upgrade、全 payload の SHA256、WinUI 初回起動、cleanup |
+| distribution-install | 実 publish payload、MSI の build、導入しない展開での版の読み取り、silent install / uninstall、major upgrade、全 payload の SHA256、WinUI 初回起動、cleanup |
 
 fixture の dummy executable は codex.exe という名前で build されます。ParsedFromOutput
 scenario では一時 PATH から codex として解決し、それ以外では絶対パスで起動します。
