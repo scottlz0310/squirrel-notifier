@@ -6,6 +6,8 @@ name: PowerShell Tests
 # - Assert-ReleaseVersion.ps1 / Assert-ChangelogHasVersion.ps1: reapply-release-notes.yml と changelog-guard.yml の判定。workflow の inline では検証されないため切り出した（#384）。
 # - Build-ReleasePackage.ps1: 外部 CLI の失敗伝播と、MSI・未署名の MSIX・manifest の整合性を固定する（#448）。
 # - Complete-ReleasePackage.ps1 ほか: 署名鍵と公開証明書の一致、署名と配布物の検証、.appinstaller の内容を固定する（#569）。
+# - Invoke-MsixE2E.ps1: 後始末が、試験の作っていないデータ・パッケージ・プロセスに触れないことを固定する（#569）。
+#   本体は tests/e2e/scripts にあるため、その変更でも実行する。
 # - Build-MsixPackage.ps1: MSIX の版・同梱物・署名引数と、失敗時に成果物を残さないことを固定する（#569）。
 #   winui3/SquirrelNotifier.Msix のマニフェストを読むため、その変更でも実行する。
 # - Get-CodeBehindSizeFindings.ps1 / Assert-MsiMajorUpgrade.ps1: 行数上限の検出と MSI table の判定を、Windows 固有の呼び出しから分離して検証する（#448）。
@@ -18,11 +20,13 @@ on:
     paths:
       - 'scripts/**'
       - 'winui3/SquirrelNotifier.Msix/**'
+      - 'tests/e2e/scripts/Invoke-MsixE2E.ps1'
       - '.github/workflows/powershell-tests.yml'
   pull_request:
     paths:
       - 'scripts/**'
       - 'winui3/SquirrelNotifier.Msix/**'
+      - 'tests/e2e/scripts/Invoke-MsixE2E.ps1'
       - '.github/workflows/powershell-tests.yml'
   workflow_dispatch:
 

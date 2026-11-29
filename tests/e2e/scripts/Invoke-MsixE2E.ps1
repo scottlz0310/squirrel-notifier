@@ -7,6 +7,8 @@
     loopback の配信先で実行します。署名の鍵（Environment msix-signing の secret）は使いません。
     実行環境の証明書ストアとパッケージを変更するため、管理者権限が要り、Squirrel Notifier の
     パッケージとデータがある環境では開始しません。署名のタイムスタンプの取得にネットワークを使います。
+    後始末は、この試験が作成、導入、起動したものだけを対象にします。開始の確認の後にほかで作られた
+    データ、パッケージ、プロセスは残します。
 #>
 [CmdletBinding()]
 param(
@@ -40,7 +42,10 @@ $applicationId = $manifest.Package.Applications.Application.Id
 $observations = [Collections.Generic.List[object]]::new()
 $cleanupErrors = [Collections.Generic.List[string]]::new()
 $failure = $null
-$ownsEnvironment = $false
+# 後始末の対象。この試験が作成・導入・起動できた時点で記録する。
+$createdData = $false
+$installedPackage = $null
+$process = $null
 $server = $null
 $certificate = $null
 $publicCertificate = $null
@@ -58,6 +63,11 @@ function Wait-Until([scriptblock]$Probe, [int]$Seconds, [string]$Failure) {
 # 成果物の検査（Test-E2EArtifacts.ps1）は GUID の形を拒否するため、置き換えてから保存する。
 function Hide-Id([string]$Text) {
     return $Text -replace '(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b', '<redacted-id>'
+}
+
+function Test-Administrator {
+    $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
 function Get-InstalledPackage { Get-AppxPackage -Name $packageName }
@@ -102,15 +112,13 @@ namespace SquirrelNotifierE2E {
 }
 
 try {
-    $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    if (-not (Test-Administrator)) {
         throw 'MSIX の検証は証明書を信頼登録するため、管理者権限が必要です。'
     }
     if (@(Get-InstalledPackage).Count -ne 0 -or @(Get-PackageFolders).Count -ne 0 -or (Test-Path -LiteralPath $dataRoot) -or
         @(Get-Process -Name $processName -ErrorAction SilentlyContinue).Count -ne 0) {
         throw '既存の Squirrel Notifier を変更しないため、MSIX の検証を開始できません（パッケージ、データ、プロセスのいずれかがあります）。'
     }
-    $ownsEnvironment = $true
 
     $version = & (Join-Path $repoRoot 'scripts\Get-ProjectVersion.ps1') -ProjectPath (Join-Path $repoRoot 'winui3\SquirrelNotifier.WinUI3\SquirrelNotifier.WinUI3.csproj')
     $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $payload "$processName.exe")).ProductVersion
@@ -158,6 +166,7 @@ try {
 
     Add-AppxPackage -AppInstallerFile $appInstallerUri
     $package = Get-InstalledPackage
+    if ($null -ne $package) { $installedPackage = $package.PackageFullName }
     if ($null -eq $package -or $package.Version -ne "$version.0" -or "$($package.Status)" -ne 'Ok') {
         throw "MSIX の導入結果が期待と一致しません: version=$($package.Version) status=$($package.Status)"
     }
@@ -167,7 +176,9 @@ try {
     $observations.Add([ordered]@{ phase = 'install'; version = "$($package.Version)"; payloadFiles = $files; hashesMatch = $true; appInstallerUriRecorded = $true })
 
     # 実 subscriber・認証・外部接続を起動しない。公開状態が作られるのは WinUI の OnLaunched 後。
+    # 開始の確認の後にほかで作られていた場合は、ここで失敗させて中身に触れない（-Force を付けない）。
     New-Item -ItemType Directory -Path $dataRoot | Out-Null
+    $createdData = $true
     @{
         SubscriberCommandPath = (Join-Path $run 'absent-subscriber.exe')
         GatewayUrl = 'http://127.0.0.1:1/mcp'
@@ -196,10 +207,11 @@ try {
     $observations.Add([ordered]@{ phase = 'launch'; winUiLaunched = $true; statusSchemaVersion = $status.schemaVersion; virtualized = $false })
 
     # 起動中の削除は、利用者がアプリを終了せずにアンインストールする場合にあたる。
-    Remove-AppxPackage -Package $package.PackageFullName
+    Remove-AppxPackage -Package $installedPackage
     if (-not $process.WaitForExit(30000)) { throw 'パッケージの削除後も MSIX 版のプロセスが残っています。' }
     Wait-Until { @(Get-InstalledPackage).Count -eq 0 -and @(Get-PackageFolders).Count -eq 0 } 60 'パッケージとパッケージ別フォルダの削除'
     if (-not (Test-Path -LiteralPath (Join-Path $dataRoot 'settings.json'))) { throw 'パッケージの削除で設定が消えました。' }
+    $installedPackage = $null
     $observations.Add([ordered]@{ phase = 'remove'; processEnded = $true; packageFolderRemoved = $true; dataPreserved = $true })
 }
 catch {
@@ -209,16 +221,20 @@ finally {
     $env:MSIX_SIGNING_PFX = $savedPfx
     $steps = [ordered]@{
         '作成した証明書の削除' = { if ($null -ne $certificate) { Remove-CertificateWithKey -Thumbprint $certificate.Thumbprint } }
-        'パッケージの削除' = { if ($ownsEnvironment) { Get-InstalledPackage | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName } } }
-        'プロセスの終了' = { if ($ownsEnvironment) { Get-Process -Name $processName -ErrorAction SilentlyContinue | Stop-Process -Force } }
+        'パッケージの削除' = {
+            if ($null -ne $installedPackage -and @(Get-InstalledPackage | Where-Object PackageFullName -EQ $installedPackage).Count -ne 0) {
+                Remove-AppxPackage -Package $installedPackage
+            }
+        }
+        'プロセスの終了' = { if ($null -ne $process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit(10000) | Out-Null } }
         '配信サーバーの停止' = { if ($null -ne $server -and -not $server.HasExited) { $server.Kill($true); $server.WaitForExit(10000) | Out-Null } }
         '信頼登録の解除' = { if ($trusted) { Remove-TrustedPeopleCertificate -Certificate $publicCertificate } }
         'ログの保存' = {
             $appLog = Join-Path $dataRoot 'logs\winui3.log'
-            if ($ownsEnvironment -and (Test-Path -LiteralPath $appLog)) { Hide-Id (Get-Content -LiteralPath $appLog -Raw) | Set-Content -LiteralPath (Join-Path $ArtifactsDirectory 'msix-app.log') -Encoding utf8NoBOM }
+            if ($createdData -and (Test-Path -LiteralPath $appLog)) { Hide-Id (Get-Content -LiteralPath $appLog -Raw) | Set-Content -LiteralPath (Join-Path $ArtifactsDirectory 'msix-app.log') -Encoding utf8NoBOM }
             if (Test-Path -LiteralPath $serverLog) { Copy-Item -LiteralPath $serverLog -Destination (Join-Path $ArtifactsDirectory 'msix-server.log') -Force }
         }
-        'データの削除' = { if ($ownsEnvironment -and (Test-Path -LiteralPath $dataRoot)) { Remove-Item -LiteralPath $dataRoot -Recurse -Force } }
+        'データの削除' = { if ($createdData -and (Test-Path -LiteralPath $dataRoot)) { Remove-Item -LiteralPath $dataRoot -Recurse -Force } }
     }
     New-Item -ItemType Directory -Path $ArtifactsDirectory -Force | Out-Null
     foreach ($step in $steps.GetEnumerator()) {
