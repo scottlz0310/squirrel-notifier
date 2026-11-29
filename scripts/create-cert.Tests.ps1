@@ -125,6 +125,14 @@ Describe 'MSIX の署名証明書の準備' {
         $global:SigningTest.Stored.Count | Should -Be 0
     }
 
+    It 'Environment の名前は API のパスでエンコードし、secret には元の名前を使う' {
+        & $script:ScriptPath -Environment 'msix signing#1' -CertificatePath $script:Cer 6> $null
+
+        $calls = $global:SigningTest.Calls
+        @($calls | Where-Object { $_ -like 'api *' -and $_ -notlike '*repos/owner/repo/environments/msix%20signing%231*' }) | Should -BeNullOrEmpty
+        $calls | Should -Contain 'secret set MSIX_SIGNING_PFX --env msix signing#1 --repo owner/repo'
+    }
+
     It '公開証明書があれば -Force なしでは何もしない' {
         Set-ExistingSetup
 
@@ -210,10 +218,10 @@ Describe 'MSIX の署名証明書の準備' {
         Should -Invoke New-SelfSignedCertificate -Times 0 -Exactly
     }
 
-    It 'Environment の取得が 404 以外で失敗したら、作成を試みない' {
+    It 'Environment の取得が 404 以外で失敗したら、応答を添えて停止し、作成を試みない' {
         $global:SigningTest.Fail = 'api repos/*/environments/msix-signing --jq*'
 
-        { & $script:ScriptPath -CertificatePath $script:Cer } | Should -Throw '*Environment を取得できません*'
+        { & $script:ScriptPath -CertificatePath $script:Cer } | Should -Throw '*Environment を取得できません*HTTP 500*'
         @($global:SigningTest.Calls | Where-Object { $_ -like 'api --method*' }) | Should -BeNullOrEmpty
     }
 }

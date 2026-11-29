@@ -16,7 +16,6 @@
 
     署名の鍵は secret 1 つだけです。更新は 1 回の登録で切り替わり、鍵の組が食い違う状態にはなりません。
     PFX にはパスワードを付けません（鍵と同じ場所に置くパスワードは守りを増やさないため）。
-    利用する側は、読み取った値の前後の空白と改行を取り除いてください。
 
 .PARAMETER Repository
     secret を登録するリポジトリ（owner/repo）。省略すると、現在のディレクトリのリポジトリです。
@@ -71,15 +70,16 @@ function Invoke-Gh([string[]]$Arguments, [string]$Failure) {
 # Environment の名前は大文字と小文字を区別しないため、一覧ではなく名前を指定して取得する。
 function Get-EnvironmentRestriction {
     $global:LASTEXITCODE = 0
-    $output = gh api "repos/$Repository/environments/$Environment" --jq '.deployment_branch_policy.custom_branch_policies' 2>&1
+    $output = gh api $environmentPath --jq '.deployment_branch_policy.custom_branch_policies' 2>&1
     if ($global:LASTEXITCODE -eq 0) { return "$output".Trim() }
     if ("$output" -match 'HTTP 404') { return $null }
-    throw "Environment を取得できません: $Environment（gh の終了コード $global:LASTEXITCODE）"
+    # 権限不足（HTTP 403）などを見分けられるように、gh の応答を添える。
+    throw "Environment を取得できません: $Environment（gh の終了コード $global:LASTEXITCODE）`n$($output -join "`n")"
 }
 
 # 許可の規則を全ページ読み、「種類 名前」の一覧にする。タグ用の規則はブランチの制限ではない。
 function Get-DeploymentPolicies {
-    return @(Invoke-Gh @('api', '--paginate', "repos/$Repository/environments/$Environment/deployment-branch-policies",
+    return @(Invoke-Gh @('api', '--paginate', "$environmentPath/deployment-branch-policies",
             '--jq', '.branch_policies[] | [.type, .name] | @tsv') 'ブランチの制限を取得できません')
 }
 
@@ -109,11 +109,13 @@ $publisher = $manifest.Package.Identity.Publisher
 if (-not $Repository) {
     $Repository = Invoke-Gh @('repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner') 'リポジトリを特定できません'
 }
+# Environment の名前には空白や記号を使えるため、API のパスではエンコードする。
+$environmentPath = "repos/$Repository/environments/$([Uri]::EscapeDataString($Environment))"
 
 # secret を置く前に、指定したブランチからしか使えないことを確かめる。意図と違う既存の設定は変えずに停止する。
 $restriction = Get-EnvironmentRestriction
 if ($null -eq $restriction) {
-    Invoke-Gh @('api', '--method', 'PUT', "repos/$Repository/environments/$Environment",
+    Invoke-Gh @('api', '--method', 'PUT', $environmentPath,
         '-F', 'deployment_branch_policy[protected_branches]=false',
         '-F', 'deployment_branch_policy[custom_branch_policies]=true') "Environment を作成できません: $Environment" | Out-Null
 }
@@ -123,7 +125,7 @@ elseif ($restriction -cne 'true') {
 $policies = @(Get-DeploymentPolicies)
 Assert-NoOtherPolicies $policies
 if ($policies.Count -eq 0) {
-    Invoke-Gh @('api', '--method', 'POST', "repos/$Repository/environments/$Environment/deployment-branch-policies",
+    Invoke-Gh @('api', '--method', 'POST', "$environmentPath/deployment-branch-policies",
         '-f', "name=$Branch", '-f', 'type=branch') "ブランチの制限を追加できません: $Branch" | Out-Null
 }
 
