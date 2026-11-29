@@ -65,8 +65,13 @@ public sealed class ReviewEventProcessingCoordinatorTests : IDisposable
     {
         var statusClient = new StubStatusClient(PullRequestLifecycleState.Open);
         await using ReviewEventCleanupCoordinator cleanupCoordinator = CreateCleanupCoordinator(statusClient);
-        var gate = new TaskCompletionSource<ReviewStartResult>();
-        ReviewEventProcessingCoordinator coordinator = CreateCoordinator(new ReviewEventCollectionCoordinator(), cleanupCoordinator, _ => gate.Task);
+        Dictionary<string, TaskCompletionSource<ReviewStartResult>> gates = new()
+        {
+            ["evt_1"] = new(),
+            ["evt_2"] = new(),
+        };
+        ReviewEventProcessingCoordinator coordinator = CreateCoordinator(
+            new ReviewEventCollectionCoordinator(), cleanupCoordinator, reviewEvent => gates[reviewEvent.EventId].Task);
         ReviewEvent first = CreateReviewEvent("evt_1", 1);
         ReviewEvent second = CreateReviewEvent("evt_2", 2);
 
@@ -75,26 +80,26 @@ public sealed class ReviewEventProcessingCoordinatorTests : IDisposable
 
         coordinator.ProcessingSnapshot().Should().Equal(first, second);
 
-        if (fails)
-        {
-            gate.SetException(new InvalidOperationException("起動に失敗"));
-        }
-        else
-        {
-            gate.SetResult(ReviewStartResult.Skipped(ReviewStartStatus.SkippedDisabled));
-        }
-
-        Func<Task> act = () => Task.WhenAll(firstProcessing, secondProcessing);
-        if (fails)
-        {
-            await act.Should().ThrowAsync<InvalidOperationException>();
-        }
-        else
-        {
-            await act.Should().NotThrowAsync();
-        }
-
+        // 本体は UI スレッドで直列に動く。テストでも 1 件ずつ完了させ、一覧を並行に書き換えない
+        await CompleteAsync(first, firstProcessing);
+        coordinator.ProcessingSnapshot().Should().Equal(second);
+        await CompleteAsync(second, secondProcessing);
         coordinator.ProcessingSnapshot().Should().BeEmpty();
+
+        async Task CompleteAsync(ReviewEvent reviewEvent, Task<ReviewEventProcessingResult> processing)
+        {
+            if (fails)
+            {
+                gates[reviewEvent.EventId].SetException(new InvalidOperationException("起動に失敗"));
+                Func<Task> act = () => processing;
+                await act.Should().ThrowAsync<InvalidOperationException>();
+            }
+            else
+            {
+                gates[reviewEvent.EventId].SetResult(ReviewStartResult.Skipped(ReviewStartStatus.SkippedDisabled));
+                await processing;
+            }
+        }
     }
 
     [Fact]

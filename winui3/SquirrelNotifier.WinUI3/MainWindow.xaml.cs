@@ -206,7 +206,8 @@ internal sealed partial class MainWindow : Window
             _loggingService,
             _reviewStartCoordinator.TryStartAutomaticallyAsync,
             _reviewCycleCoordinator,
-            _reviewStartCoordinator.IsWaitingForCiSettle);
+            _reviewStartCoordinator.IsWaitingForCiSettle,
+            _reviewStartCoordinator.GetReviewerStartGeneration);
         _launcherService.RunCompleted += OnPendingReviewReevaluationRequested;
         _reviewStartCoordinator.StartAbandoned += OnPendingReviewReevaluationRequested;
 
