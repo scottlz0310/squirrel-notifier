@@ -51,6 +51,7 @@ internal sealed class UpdateCheckCoordinator(
     Action<string?>? showAvailableVersion = null)
 {
     private const string _availableTitle = "新しいバージョンがあります";
+    private const string _applyingTitle = "更新を適用しています";
 
     // このプロセスで利用者に知らせた版。定期確認は同じ版を繰り返し知らせない
     private readonly HashSet<string> _announcedVersions = [];
@@ -150,9 +151,20 @@ internal sealed class UpdateCheckCoordinator(
             "実行中のレビューがなくなったら、更新して再起動します。それまで新しいレビューは開始しません。",
             "適用を取りやめる",
             IsWaitingNotice: true));
-        if (action == UpdateDialogAction.Accept)
+        if (action != UpdateDialogAction.Accept)
+        {
+            return;
+        }
+
+        if (waiting.IsWaiting)
         {
             waiting.Cancel();
+        }
+        else if (waiting.IsPending)
+        {
+            // 表示している間に適用が始まった場合は取りやめられないため、黙って閉じずに知らせる
+            await showDialogAsync(new UpdateDialogPresentation(
+                _applyingTitle, "適用を始めたため、取りやめられません。ダウンロードと適用が終わると、自動で再起動します。"));
         }
     }
 
@@ -168,7 +180,7 @@ internal sealed class UpdateCheckCoordinator(
             else if (isManual)
             {
                 await showDialogAsync(new UpdateDialogPresentation(
-                    "更新を適用しています", "ダウンロードと適用が終わると、自動で再起動します。"));
+                    _applyingTitle, "ダウンロードと適用が終わると、自動で再起動します。"));
             }
 
             return null;

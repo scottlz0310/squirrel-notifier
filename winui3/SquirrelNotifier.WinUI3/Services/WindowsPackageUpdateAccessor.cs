@@ -5,7 +5,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Windows.ApplicationModel;
-using Windows.Foundation;
 using Windows.Management.Deployment;
 
 namespace SquirrelNotifier.WinUI3.Services;
@@ -25,7 +24,7 @@ internal sealed class WindowsPackageUpdateAccessor : IPackageUpdateAccessor
 
     public Uri? AppInstallerUri => Package.Current.GetAppInstallerInfo()?.Uri;
 
-    public async Task ApplyAsync(Uri appInstallerUri, string restartArguments, IProgress<int> progress)
+    public async Task ApplyAsync(Uri appInstallerUri, string restartArguments)
     {
         // 適用で終了させられた後に起動し直すには、適用の前に予約する。起動から 60 秒未満では再起動されない
         int result = RegisterApplicationRestart(restartArguments.Length == 0 ? null : restartArguments, 0);
@@ -36,12 +35,11 @@ internal sealed class WindowsPackageUpdateAccessor : IPackageUpdateAccessor
 
         try
         {
-            // .appinstaller の URI を指定すると、.appinstaller の関連付けが維持される
-            IAsyncOperationWithProgress<DeploymentResult, DeploymentProgress> operation = new PackageManager().AddPackageByUriAsync(
+            // .appinstaller の URI を指定すると、.appinstaller の関連付けが維持される。
+            // この呼び出しはパッケージの取得が終わるまで戻らないため、画面のスレッドでは呼ばない
+            DeploymentResult deployment = await Task.Run(() => new PackageManager().AddPackageByUriAsync(
                 appInstallerUri,
-                new AddPackageOptions { ForceTargetAppShutdown = true });
-            operation.Progress = (_, value) => progress.Report((int)value.percentage);
-            DeploymentResult deployment = await operation;
+                new AddPackageOptions { ForceTargetAppShutdown = true }).AsTask());
             if (!deployment.IsRegistered)
             {
                 throw new InvalidOperationException(

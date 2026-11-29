@@ -183,11 +183,11 @@ internal sealed partial class MainWindow : Window
                 onClick: () => _ = _trayCommandCoordinator!.ExecuteAsync(TrayMenuCommand.CheckForUpdates)),
             version => _trayAppearance!.ApplyAvailableVersion(version),
             () => _reviewEventProcessingCoordinator!.ProcessingSnapshot(),
-            () => _trayIconService!.ShowNotification(UpdateApplyProgressText.NotificationTitle, UpdateApplyProgressText.NotificationMessage),
-            percent =>
+            () => _trayIconService!.ShowNotification(UpdateApplyingText.NotificationTitle, UpdateApplyingText.NotificationMessage),
+            isApplying =>
             {
-                AppVersionText.Text = UpdateApplyProgressText.FormatHeader(_appUpdate!.CurrentVersionText, percent);
-                _trayAppearance!.ApplyUpdateProgress(percent);
+                AppVersionText.Text = UpdateApplyingText.FormatHeader(_appUpdate!.CurrentVersionText, isApplying);
+                _trayAppearance!.ApplyUpdateInProgress(isApplying);
             }));
         AppVersionText.Text = _appUpdate.CurrentVersionText;
         _agentExecutionWindowCoordinator = new AgentExecutionWindowCoordinator(

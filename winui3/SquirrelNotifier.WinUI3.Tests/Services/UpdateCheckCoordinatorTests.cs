@@ -208,6 +208,40 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, 3)]
+    [InlineData(false, 2)]
+    public async Task CheckAsync_ShouldExplainWhenCancelComesAfterApplyStarted(bool isPending, int dialogCount)
+    {
+        var applier = new Mock<IUpdateApplier>();
+        applier.Setup(a => a.RequestAsync()).Callback(() => applier.SetupGet(a => a.IsWaiting).Returns(true))
+            .Returns(Task.CompletedTask);
+        UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(Result(true)), applier.Object);
+
+        await coordinator.CheckAsync(true, dialog =>
+        {
+            _dialogs.Add(dialog);
+
+            // 待機のダイアログを表示している間に、適用が始まる（または失敗して終わる）
+            if (dialog.IsWaitingNotice)
+            {
+                applier.SetupGet(a => a.IsWaiting).Returns(false);
+                applier.SetupGet(a => a.IsPending).Returns(isPending);
+            }
+
+            return Task.FromResult(UpdateDialogAction.Accept);
+        });
+
+        _dialogs.Should().HaveCount(dialogCount);
+        if (isPending)
+        {
+            _dialogs.Last().Title.Should().Be("更新を適用しています");
+            _dialogs.Last().Message.Should().Contain("取りやめられません");
+        }
+
+        applier.Verify(a => a.Cancel(), Times.Never);
+    }
+
+    [Theory]
     [InlineData(true, true, 1)]
     [InlineData(false, true, 0)]
     [InlineData(true, false, 1)]
