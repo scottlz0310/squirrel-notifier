@@ -4,6 +4,15 @@ BeforeAll {
     function Add-AppxPackage { param($AppInstallerFile) }
     function Remove-AppxPackage { param($Package) }
     function Test-Administrator { }
+    function New-SignedMsixRelease { param($Version, $ProductVersion, $ReleaseBaseUri, $CertificatePath) }
+    function Add-TrustedPeopleCertificate { param($Certificate) }
+    function Remove-TrustedPeopleCertificate { param($Certificate) }
+    function Assert-InstalledPayload { param($PayloadDirectory, $InstallDirectory) }
+    function Get-AppInstallerUri { }
+    function Start-PackagedApplication { param($AppUserModelId) }
+    function Wait-Until { param($Probe, $Seconds, $Failure) }
+    . (Join-Path $PSScriptRoot 'MsixTestFixtures.ps1')
+    $script:Version = & (Join-Path $PSScriptRoot 'Get-ProjectVersion.ps1') -ProjectPath (Join-Path $PSScriptRoot '..' 'winui3' 'SquirrelNotifier.WinUI3' 'SquirrelNotifier.WinUI3.csproj')
     $script:ScriptPath = Join-Path $PSScriptRoot '..' 'tests' 'e2e' 'scripts' 'Invoke-MsixE2E.ps1'
     $script:SavedLocalAppData = $env:LOCALAPPDATA
 }
@@ -76,5 +85,74 @@ Describe 'MSIX の E2E の後始末' {
         Should -Invoke Add-AppxPackage -Times 0 -Exactly
         Should -Invoke Remove-AppxPackage -Times 0 -Exactly
         Should -Invoke Stop-Process -Times 0 -Exactly
+    }
+
+    Context '導入まで進む場合' {
+        BeforeEach {
+            $global:MsixE2ETest.Version = $script:Version
+            $global:MsixE2ETest.Installed = $false
+            $global:MsixE2ETest.Reinstalled = $false
+            $global:MsixE2ETest.InstallLocation = Join-Path $TestDrive 'WindowsApps'
+            $process = [pscustomobject]@{ HasExited = $false; ExitCode = 0; Path = (Join-Path $global:MsixE2ETest.InstallLocation 'app.exe') }
+            # 起動直後の確認（2 秒）では動き続け、削除の後の待機では終了する。
+            $process | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) $milliseconds -ne 2000 }
+            $process | Add-Member -MemberType ScriptMethod -Name Kill -Value { param($tree) }
+            $global:MsixE2ETest.Process = $process
+
+            Mock New-SignedMsixRelease { New-TestSigningCertificate -CertificatePath $CertificatePath | Out-Null }
+            Mock Add-TrustedPeopleCertificate { $true }
+            Mock Remove-TrustedPeopleCertificate { }
+            Mock Start-Process {
+                $server = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
+                $server | Add-Member -MemberType ScriptMethod -Name Kill -Value { param($tree) }
+                $server | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) $true }
+                $server
+            }
+            Mock Wait-Until { if (-not (& $Probe)) { throw $Failure } }
+            Mock Invoke-WebRequest { [pscustomobject]@{ StatusCode = 200 } }
+            Mock Add-AppxPackage { $global:MsixE2ETest.Installed = $true; $global:MsixE2ETest.Uri = $AppInstallerFile }
+            Mock Get-AppxPackage {
+                $state = $global:MsixE2ETest
+                if ($state.Installed) {
+                    [pscustomobject]@{ PackageFullName = 'package_full_name'; PackageFamilyName = 'package_family'; Version = "$($state.Version).0"; Status = 'Ok'; InstallLocation = $state.InstallLocation }
+                }
+            }
+            Mock Remove-AppxPackage { $global:MsixE2ETest.Installed = $global:MsixE2ETest.Reinstalled }
+            Mock Assert-InstalledPayload { 3 }
+            Mock Get-AppInstallerUri { $global:MsixE2ETest.Uri }
+            Mock Start-PackagedApplication {
+                @{ schemaVersion = 1; updatedAt = [DateTimeOffset]::UtcNow.ToString('O') } | ConvertTo-Json |
+                    Set-Content -LiteralPath (Join-Path $global:MsixE2ETest.Data 'review-status.json')
+                123
+            }
+            Mock Get-Process { $global:MsixE2ETest.Process } -ParameterFilter { $Id -eq 123 }
+        }
+
+        It '成功した場合は、試験が作ったパッケージとデータを残さない' {
+            $arguments = $script:Arguments
+
+            & $script:ScriptPath @arguments 6> $null
+
+            $result = Get-Content -LiteralPath (Join-Path $script:Artifacts 'msix.json') -Raw | ConvertFrom-Json
+            $result.failure | Should -BeNullOrEmpty
+            $result.cleanupErrors | Should -BeNullOrEmpty
+            $LASTEXITCODE | Should -Be 0
+            $result.observations.phase | Should -Be @('sign-and-verify', 'install', 'launch', 'remove')
+            Test-Path -LiteralPath $script:Data | Should -BeFalse
+            Should -Invoke Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -ceq 'package_full_name' }
+            Should -Invoke Remove-TrustedPeopleCertificate -Times 1 -Exactly
+        }
+
+        It '削除に成功した後に同じパッケージが現れても、後始末で削除しない' {
+            $global:MsixE2ETest.Reinstalled = $true
+            $arguments = $script:Arguments
+
+            & $script:ScriptPath @arguments 6> $null
+
+            $LASTEXITCODE | Should -Be 1
+            (Get-Content -LiteralPath (Join-Path $script:Artifacts 'msix.json') -Raw | ConvertFrom-Json).failure |
+                Should -BeLike '*パッケージとパッケージ別フォルダの削除*'
+            Should -Invoke Remove-AppxPackage -Times 1 -Exactly
+        }
     }
 }

@@ -47,7 +47,6 @@ $createdData = $false
 $installedPackage = $null
 $process = $null
 $server = $null
-$certificate = $null
 $publicCertificate = $null
 $trusted = $false
 $savedPfx = $env:MSIX_SIGNING_PFX
@@ -111,6 +110,41 @@ namespace SquirrelNotifierE2E {
     return [SquirrelNotifierE2E.PackagedApplication]::Activate($AppUserModelId)
 }
 
+# MSI と MSIX を配信の配置にそろえ、使い捨ての鍵で署名して、公開の工程と同じ検証をする。
+function New-SignedMsixRelease([string]$Version, [string]$ProductVersion, [string]$ReleaseBaseUri, [string]$CertificatePath) {
+    $release = Join-Path $www "download\v$Version"
+    New-Item -ItemType Directory -Path $release, (Join-Path $www 'latest\download') -Force | Out-Null
+    $names = Get-ReleaseAssetNames -Version $Version
+    Copy-Item -LiteralPath $msi -Destination (Join-Path $release $names.Msi)
+    & (Join-Path $repoRoot 'scripts\Build-MsixPackage.ps1') -PayloadDirectory $payload -OutputDirectory $release -Version $Version | Out-Null
+
+    $certificate = New-SelfSignedCertificate -Type Custom -Subject $manifest.Package.Identity.Publisher -FriendlyName 'Squirrel Notifier E2E' `
+        -KeyUsage DigitalSignature -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddDays(1) `
+        -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable `
+        -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+    try {
+        Export-Certificate -Cert $certificate -FilePath $CertificatePath | Out-Null
+        $pfx = [Convert]::ToBase64String($certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx))
+    }
+    finally {
+        # 署名のスクリプトが鍵を登録し直すため、作成時の登録は先に消す。
+        Remove-CertificateWithKey -Thumbprint $certificate.Thumbprint
+    }
+
+    try {
+        $env:MSIX_SIGNING_PFX = $pfx
+        & (Join-Path $repoRoot 'scripts\Complete-ReleasePackage.ps1') -Directory $release -Version $Version -Repository 'e2e/squirrel-notifier' `
+            -CertificatePath $CertificatePath -ReleaseBaseUri $ReleaseBaseUri
+    }
+    finally {
+        $env:MSIX_SIGNING_PFX = $savedPfx
+    }
+    Assert-ReleasePackageFiles -Directory $release -Version $Version
+    Assert-ReleaseMsix -Directory $release -Version $Version -ProductVersion $ProductVersion -ReleaseBaseUri $ReleaseBaseUri `
+        -ExtractDirectory (Join-Path $run 'extract') -CertificatePath $CertificatePath
+    Copy-Item -LiteralPath (Join-Path $release $names.AppInstaller) -Destination (Join-Path $www 'latest\download')
+}
+
 try {
     if (-not (Test-Administrator)) {
         throw 'MSIX の検証は証明書を信頼登録するため、管理者権限が必要です。'
@@ -127,32 +161,10 @@ try {
     $port = $listener.LocalEndpoint.Port
     $listener.Stop()
     $releaseBaseUri = "http://localhost:$port"
-    $release = Join-Path $www "download\v$version"
-    New-Item -ItemType Directory -Path $release, (Join-Path $www 'latest\download') -Force | Out-Null
-
     $names = Get-ReleaseAssetNames -Version $version
-    Copy-Item -LiteralPath $msi -Destination (Join-Path $release $names.Msi)
-    & (Join-Path $repoRoot 'scripts\Build-MsixPackage.ps1') -PayloadDirectory $payload -OutputDirectory $release -Version $version | Out-Null
-
-    $certificate = New-SelfSignedCertificate -Type Custom -Subject $manifest.Package.Identity.Publisher -FriendlyName 'Squirrel Notifier E2E' `
-        -KeyUsage DigitalSignature -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddDays(1) `
-        -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable `
-        -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-    Export-Certificate -Cert $certificate -FilePath $certificatePath | Out-Null
-    $env:MSIX_SIGNING_PFX = [Convert]::ToBase64String($certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx))
-    # 署名のスクリプトが鍵を登録し直すため、作成時の登録は先に消す。
-    Remove-CertificateWithKey -Thumbprint $certificate.Thumbprint
-    $certificate = $null
-
-    & (Join-Path $repoRoot 'scripts\Complete-ReleasePackage.ps1') -Directory $release -Version $version -Repository 'e2e/squirrel-notifier' `
-        -CertificatePath $certificatePath -ReleaseBaseUri $releaseBaseUri
-    $env:MSIX_SIGNING_PFX = $savedPfx
-    Assert-ReleasePackageFiles -Directory $release -Version $version
-    Assert-ReleaseMsix -Directory $release -Version $version -ProductVersion $productVersion -ReleaseBaseUri $releaseBaseUri `
-        -ExtractDirectory (Join-Path $run 'extract') -CertificatePath $certificatePath
+    New-SignedMsixRelease -Version $version -ProductVersion $productVersion -ReleaseBaseUri $releaseBaseUri -CertificatePath $certificatePath
     $observations.Add([ordered]@{ phase = 'sign-and-verify'; version = $version; productVersion = $productVersion })
 
-    Copy-Item -LiteralPath (Join-Path $release $names.AppInstaller) -Destination (Join-Path $www 'latest\download')
     $publicCertificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificatePath)
     $trusted = Add-TrustedPeopleCertificate -Certificate $publicCertificate
     $server = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden -ArgumentList @(
@@ -208,10 +220,11 @@ try {
 
     # 起動中の削除は、利用者がアプリを終了せずにアンインストールする場合にあたる。
     Remove-AppxPackage -Package $installedPackage
+    # 削除できた後に同じ版が現れても、この試験が導入したものではないため、後始末で削除しない。
+    $installedPackage = $null
     if (-not $process.WaitForExit(30000)) { throw 'パッケージの削除後も MSIX 版のプロセスが残っています。' }
     Wait-Until { @(Get-InstalledPackage).Count -eq 0 -and @(Get-PackageFolders).Count -eq 0 } 60 'パッケージとパッケージ別フォルダの削除'
     if (-not (Test-Path -LiteralPath (Join-Path $dataRoot 'settings.json'))) { throw 'パッケージの削除で設定が消えました。' }
-    $installedPackage = $null
     $observations.Add([ordered]@{ phase = 'remove'; processEnded = $true; packageFolderRemoved = $true; dataPreserved = $true })
 }
 catch {
@@ -220,7 +233,6 @@ catch {
 finally {
     $env:MSIX_SIGNING_PFX = $savedPfx
     $steps = [ordered]@{
-        '作成した証明書の削除' = { if ($null -ne $certificate) { Remove-CertificateWithKey -Thumbprint $certificate.Thumbprint } }
         'パッケージの削除' = {
             if ($null -ne $installedPackage -and @(Get-InstalledPackage | Where-Object PackageFullName -EQ $installedPackage).Count -ne 0) {
                 Remove-AppxPackage -Package $installedPackage
