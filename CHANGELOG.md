@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- MSIX パッケージ版で更新を適用している間、開始をトレイ通知で知らせ、進捗率をウィンドウの見出しとトレイアイコンの説明に表示するようにした（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+
+### Fixed
+
+- 更新の適用に失敗した場合の通知に、同じエラー文が繰り返し表示されることがあった不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+- 更新の適用を始める時点で PR の状態確認などの処理中だったレビューイベントが、再起動後に引き継がれなかった不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+- 更新の適用に失敗した後で引き継ぎファイルを削除できなかった場合に、次の起動で同じレビューイベントを再び処理し得る不具合を修正した（[#569](https://github.com/scottlz0310/squirrel-notifier/issues/569)）。
+
 ## [0.27.0] - 2026-11-29
 
 ### Added

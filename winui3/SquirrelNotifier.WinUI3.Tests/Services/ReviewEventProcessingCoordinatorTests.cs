@@ -58,6 +58,45 @@ public sealed class ReviewEventProcessingCoordinatorTests : IDisposable
         operations.Should().Equal("status", "start");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessingSnapshot_ShouldListEventsUntilProcessingEnds(bool fails)
+    {
+        var statusClient = new StubStatusClient(PullRequestLifecycleState.Open);
+        await using ReviewEventCleanupCoordinator cleanupCoordinator = CreateCleanupCoordinator(statusClient);
+        var gate = new TaskCompletionSource<ReviewStartResult>();
+        ReviewEventProcessingCoordinator coordinator = CreateCoordinator(new ReviewEventCollectionCoordinator(), cleanupCoordinator, _ => gate.Task);
+        ReviewEvent first = CreateReviewEvent("evt_1", 1);
+        ReviewEvent second = CreateReviewEvent("evt_2", 2);
+
+        Task<ReviewEventProcessingResult> firstProcessing = coordinator.ProcessAsync(first);
+        Task<ReviewEventProcessingResult> secondProcessing = coordinator.ProcessAsync(second);
+
+        coordinator.ProcessingSnapshot().Should().Equal(first, second);
+
+        if (fails)
+        {
+            gate.SetException(new InvalidOperationException("起動に失敗"));
+        }
+        else
+        {
+            gate.SetResult(ReviewStartResult.Skipped(ReviewStartStatus.SkippedDisabled));
+        }
+
+        Func<Task> act = () => Task.WhenAll(firstProcessing, secondProcessing);
+        if (fails)
+        {
+            await act.Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            await act.Should().NotThrowAsync();
+        }
+
+        coordinator.ProcessingSnapshot().Should().BeEmpty();
+    }
+
     [Fact]
     public async Task ProcessAsync_ShouldSkipClosedEventWithoutStartingReview()
     {

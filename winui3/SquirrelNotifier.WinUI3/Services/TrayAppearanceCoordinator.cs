@@ -18,6 +18,7 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
     private string _iconFileName = SubscriptionStateCoordinator.NormalIconFileName;
     private string _tooltip = SubscriptionStateCoordinator.ApplicationTitle;
     private string? _availableVersion;
+    private int? _applyPercent;
 
     public void ApplySubscription(string iconFileName, string tooltip)
     {
@@ -32,19 +33,26 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
         Render();
     }
 
+    /// <summary>更新の適用の進捗を反映する.</summary>
+    /// <param name="percent">進捗（0 から 100）。適用していない場合は <see langword="null"/>.</param>
+    public void ApplyUpdateProgress(int? percent)
+    {
+        _applyPercent = percent;
+        Render();
+    }
+
     private void Render()
     {
-        if (_availableVersion is null)
-        {
-            updateIcon(_iconFileName);
-            updateTooltip(_tooltip);
-            return;
-        }
+        updateIcon(_availableVersion is null
+            ? _iconFileName
+            : $"{Path.GetFileNameWithoutExtension(_iconFileName)}-update.ico");
 
-        updateIcon($"{Path.GetFileNameWithoutExtension(_iconFileName)}-update.ico");
+        string? update = _applyPercent is int percent
+            ? UpdateApplyProgressText.Format(percent)
+            : _availableVersion is null ? null : UpdateAvailabilityText.Format(_availableVersion);
 
         // ツールチップは長いと末尾が切れるため、エラーの内容より前に置く
         string title = SubscriptionStateCoordinator.ApplicationTitle;
-        updateTooltip($"{title} - {UpdateAvailabilityText.Format(_availableVersion)}{_tooltip[title.Length..]}");
+        updateTooltip(update is null ? _tooltip : $"{title} - {update}{_tooltip[title.Length..]}");
     }
 }

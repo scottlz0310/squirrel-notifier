@@ -64,6 +64,63 @@ public sealed class UpdateCarryOverStoreTests : IDisposable
         File.Exists(FilePath).Should().BeFalse();
     }
 
+    [Fact]
+    public void Discard_ShouldDeleteSavedEvents()
+    {
+        var store = new UpdateCarryOverStore(_directory);
+        store.Save([new ReviewEvent { EventId = "a" }]);
+
+        store.Discard();
+
+        File.Exists(FilePath).Should().BeFalse();
+        new UpdateCarryOverStore(_directory).Take().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Discard_ShouldPreventLaterUseWhenFileCannotBeDeleted()
+    {
+        var store = new UpdateCarryOverStore(_directory);
+        store.Save([new ReviewEvent { EventId = "a" }]);
+
+        // 削除を許さない共有モードで開いて、削除を失敗させる
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Action act = store.Discard;
+            act.Should().Throw<IOException>();
+        }
+
+        new UpdateCarryOverStore(_directory).Take().Should().BeEmpty();
+        Directory.GetFiles(_directory).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Save_ShouldBeUsedEvenAfterDiscardedContent()
+    {
+        var store = new UpdateCarryOverStore(_directory);
+        ReviewEvent[] events = [new ReviewEvent { EventId = "a" }];
+        store.Save(events);
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Action act = store.Discard;
+            act.Should().Throw<IOException>();
+        }
+
+        // 同じ内容を保存し直した場合は、破棄の記録を持ち越さない
+        store.Save(events);
+
+        new UpdateCarryOverStore(_directory).Take().Should().ContainSingle();
+    }
+
+    // v0.27.0 が保存した形式を、更新後の版が読める
+    [Fact]
+    public void Take_ShouldReadFileSavedByPreviousVersion()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(FilePath, "[{\"Event\":" + JsonSerializer.Serialize(new ReviewEvent { EventId = "old" }) + ",\"ReceivedTime\":\"2026-01-02T03:04:05\"}]");
+
+        new UpdateCarryOverStore(_directory).Take().Should().ContainSingle().Which.EventId.Should().Be("old");
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))

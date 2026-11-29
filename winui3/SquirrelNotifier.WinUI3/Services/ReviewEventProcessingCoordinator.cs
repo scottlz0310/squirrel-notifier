@@ -18,6 +18,7 @@ internal sealed class ReviewEventProcessingCoordinator
     private readonly Func<ReviewEvent, Task<ReviewStartResult>> _tryStartAutomaticallyAsync;
     private readonly ReviewCycleCoordinator? _reviewCycleCoordinator;
     private readonly Func<ReviewEvent, bool> _isWaitingForCiSettle;
+    private readonly List<ReviewEvent> _processing = [];
     private bool _isProcessingPending;
     private bool _isReprocessRequested;
 
@@ -40,6 +41,13 @@ internal sealed class ReviewEventProcessingCoordinator
     }
 
     /// <summary>
+    /// <see cref="ProcessAsync"/> の途中のイベントを受信順に返す。この間のイベントは、まだ保留にも起動にも
+    /// 至っていないため、更新の再起動で引き継ぐ対象になる（#569）.
+    /// </summary>
+    /// <returns>処理中のイベント.</returns>
+    public IReadOnlyList<ReviewEvent> ProcessingSnapshot() => [.. _processing];
+
+    /// <summary>
     /// イベントを一覧へ追加し、終了済み PR を除外したうえで自動起動を試みる.
     /// </summary>
     /// <param name="reviewEvent">受信したレビューイベント.</param>
@@ -48,6 +56,19 @@ internal sealed class ReviewEventProcessingCoordinator
     {
         ArgumentNullException.ThrowIfNull(reviewEvent);
 
+        _processing.Add(reviewEvent);
+        try
+        {
+            return await ProcessCoreAsync(reviewEvent);
+        }
+        finally
+        {
+            _processing.Remove(reviewEvent);
+        }
+    }
+
+    private async Task<ReviewEventProcessingResult> ProcessCoreAsync(ReviewEvent reviewEvent)
+    {
         ReviewEvent? evictedEvent = _collectionCoordinator.Add(reviewEvent);
         _cleanupCoordinator.Track(reviewEvent);
         if (evictedEvent != null)

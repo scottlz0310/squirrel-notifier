@@ -20,6 +20,8 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
     private bool _isReviewActive;
     private TimeSpan _uptime = TimeSpan.FromMinutes(10);
     private int _reevaluations;
+    private int _applyingNotices;
+    private readonly List<int?> _progress = [];
 
     // 適用できた場合はプロセスが終了するため、戻らない Task で表す
     private readonly TaskCompletionSource _processExit = new();
@@ -28,7 +30,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
     public UpdateApplyCoordinatorTests()
     {
         _accessor.SetupGet(accessor => accessor.AppInstallerUri).Returns(_uri);
-        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>())).Returns(() =>
+        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<IProgress<int>>())).Returns(() =>
         {
             _applyStarted.SetResult();
             return _processExit.Task;
@@ -47,7 +49,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         coordinator.IsPending.Should().BeTrue();
         coordinator.IsWaiting.Should().BeFalse();
         request.IsCompleted.Should().BeFalse();
-        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray"), Times.Once);
+        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray", It.IsAny<IProgress<int>>()), Times.Once);
 
         // 適用中の再依頼・取りやめ・再試行は何もしない
         await coordinator.RequestAsync();
@@ -73,7 +75,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _ = coordinator.TryApplyAsync();
         await ApplyStartedAsync();
 
-        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray"), Times.Once);
+        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray", It.IsAny<IProgress<int>>()), Times.Once);
     }
 
     [Fact]
@@ -94,7 +96,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _ = coordinator.TryApplyAsync();
         await ApplyStartedAsync();
 
-        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray"), Times.Once);
+        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray", It.IsAny<IProgress<int>>()), Times.Once);
         _time.IsTimerDisposed.Should().BeTrue();
     }
 
@@ -131,7 +133,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
                 _preparation.Setup(preparation => preparation.PrepareAsync()).ThrowsAsync(new IOException("保存に失敗"));
                 break;
             case "apply":
-                _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>()))
+                _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<IProgress<int>>()))
                     .ThrowsAsync(new InvalidOperationException("登録に失敗"));
                 break;
             default:
@@ -164,6 +166,67 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _reevaluations.Should().Be(1);
     }
 
+    [Fact]
+    public async Task RequestAsync_ShouldNotifyAndShowProgressWhileApplying()
+    {
+        IProgress<int>? reported = null;
+        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<IProgress<int>>()))
+            .Returns((Uri _, string _, IProgress<int> progress) =>
+            {
+                reported = progress;
+                return _processExit.Task;
+            });
+        SynchronizationContext? previous = SynchronizationContext.Current;
+
+        // 進捗は UI スレッドへ戻して表示する。テストでは戻し先をその場で実行する
+        SynchronizationContext.SetSynchronizationContext(new ImmediateSynchronizationContext());
+        try
+        {
+            UpdateApplyCoordinator coordinator = Create();
+            Task request = coordinator.RequestAsync();
+
+            _applyingNotices.Should().Be(1);
+            reported!.Report(40);
+            reported.Report(150);
+            _progress.Should().Equal(0, 40, 100);
+
+            _processExit.SetResult();
+            await request;
+            reported.Report(80);
+
+            // 失敗した後は表示を消し、遅れて届いた進捗は表示しない
+            _progress.Should().Equal(0, 40, 100, null);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    [Fact]
+    public async Task RequestAsync_ShouldReportRepeatedErrorTextOnce()
+    {
+        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<IProgress<int>>()))
+            .ThrowsAsync(new InvalidOperationException("見つかりません (404)。\r\n\r\n見つかりません (404)。\r\n"));
+        UpdateApplyCoordinator coordinator = Create();
+
+        await coordinator.RequestAsync();
+
+        _failures.Should().Equal("見つかりません (404)。");
+    }
+
+    [Fact]
+    public async Task RequestAsync_ShouldNotNotifyWhenPreparationFails()
+    {
+        _preparation.Setup(preparation => preparation.PrepareAsync()).ThrowsAsync(new IOException("保存に失敗"));
+        UpdateApplyCoordinator coordinator = Create();
+
+        await coordinator.RequestAsync();
+
+        _applyingNotices.Should().Be(0);
+        _progress.Should().Equal((int?)null);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))
@@ -183,7 +246,14 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
             new LoggingService(_directory),
             _failures.Add,
             () => _reevaluations++,
-            _time);
+            _time,
+            () => _applyingNotices++,
+            _progress.Add);
+
+    private sealed class ImmediateSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => d(state);
+    }
 
     private sealed class ManualTimeProvider : TimeProvider
     {
