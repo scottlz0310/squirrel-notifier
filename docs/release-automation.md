@@ -34,20 +34,29 @@ GitHub 側の設定も維持する。
 公開する対象 SHA と version を確認してから Environment を承認する。
 エージェントはマージ許可を公開許可として扱わず、承認操作を自律実行しない。
 
+MSIX の署名ジョブは、別の Environment **`msix-signing`**（deployment branch は `main` のみ、承認者なし）の
+secret を使う。作成と鍵の更新は [MSIX パッケージ](msix.md#署名証明書) を参照する。
+
 ## 承認後の流れ
 
 1. タイトル・csproj・CHANGELOG の安定版の一致を検証する。
 2. reusable publish が main のトリガー SHA に固定したタグと **draft** を作成する。
-3. 同じ SHA を checkout して既存の `Build-ReleasePackage.ps1` で MSI / checksum を生成する。
+3. 同じ SHA を checkout して `Build-ReleasePackage.ps1` で MSI と未署名の MSIX を生成する。
    同時に同じ SHA の `build-and-test` / `headless-e2e` / `distribution-e2e` / `lint` の成功を待ち、
    直前の main を base としてランブックの結果を再検証する。Squash merge 後は main の履歴に
    testedCommit が含まれないため、記録した SHA を origin から明示 fetch して比較する。
    取得できなければ公開を停止する。準備ブランチはマージ後に削除してよい。
-4. `extract-release-notes.ps1` が CHANGELOG と RELEASE_TEMPLATE を合成する。
+4. 3 の確認がそろったら、Environment `msix-signing` の署名ジョブが `Complete-ReleasePackage.ps1` で
+   MSIX に署名し、`.appinstaller`、公開証明書、checksum をそろえる。署名の鍵がコミットされた
+   公開証明書と一致しなければ停止する（[MSIX パッケージ](msix.md#公開と配信)）。
+5. `extract-release-notes.ps1` が CHANGELOG と RELEASE_TEMPLATE を合成する。テンプレートの
+   `<!-- after: x.y.z -->` から `<!-- /after -->` までは、x.y.z より後の版だけに載せる（過去の版の本文を
+   再適用しても、その版に無い配布物を案内しない）。
    固定 SHA の draft であることを確認し、配布物と日本語ノートを添付する。
-5. draft から配布物をダウンロードし、ノート一致、MSI の SHA256、
+6. draft から配布物をダウンロードし、ノート一致、配布物の SHA256、
    MSI の ProductVersion と同一版の MajorUpgrade、更新時だけ Costing 前に適用するファイル選択規則とタスク保持条件、MSI の中の EXE の `X.Y.Z+<対象 SHA>`（`msiexec /a` で展開して読む）を検証する。
-6. 検証成功を `needs` で受けた reusable finalize だけが公開する。
+   MSIX は、署名者とタイムスタンプ、識別子と版、中の EXE の `X.Y.Z+<対象 SHA>`、公開証明書、`.appinstaller` の内容を検証する。
+7. 検証成功を `needs` で受けた reusable finalize だけが公開する。
 
 タグは GITHUB_TOKEN で作成するため、タグ push から別 workflow が起動することに依存しない。
 一連の caller の依存関係で最後まで接続する。配布物の名前と日本語ノートの原稿は変更しない。
@@ -63,5 +72,5 @@ GitHub 側の設定も維持する。
 公開済みの本文の修正には既存の `Reapply Release Notes` を使用する。
 既定の preview を確認し、明示許可後に `apply: true` を使う。
 
-初回の実リリースでは、公開後のタグ SHA、Release の targetCommitish、3 つの配布物、
-日本語ノート、latest を確認し、#443 の運用検証の証跡とする。
+配布物の構成を変えた後の最初のリリースでは、公開後のタグ SHA、Release の targetCommitish、
+配布物、日本語ノート、latest を確認する。MSIX は、固定 URL の `.appinstaller` からの導入も確認する。

@@ -1,6 +1,7 @@
 BeforeAll {
     $script:ScriptPath = Join-Path $PSScriptRoot 'Manage-DraftReleaseAssets.ps1'
     . (Join-Path $PSScriptRoot 'Get-MsiPayloadProductVersion.ps1')
+    . (Join-Path $PSScriptRoot 'Assert-ReleaseMsix.ps1')
     function pwsh { param([Parameter(ValueFromRemainingArguments)][string[]]$Arguments) }
     function gh { param([Parameter(ValueFromRemainingArguments)][string[]]$Arguments) }
     function Invoke-Assets([string]$Action = 'Attach') {
@@ -22,10 +23,12 @@ Describe 'draft の添付と再取得' {
             if ($Arguments[1] -eq 'view') { $global:DraftAssetsTestRelease | ConvertTo-Json }
         }
         New-Item -ItemType Directory -Path $script:Directory | Out-Null
-        Set-Content (Join-Path $script:Directory 'SquirrelNotifier-Setup-1.2.3-x64.msi') 'MSI fixture'
-        $name = 'SquirrelNotifier-Setup-1.2.3-x64.msi'
-        "$((Get-FileHash -LiteralPath (Join-Path $script:Directory $name)).Hash)  $name" |
-            Set-Content (Join-Path $script:Directory 'checksums-x64.txt')
+        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer')) {
+            Set-Content (Join-Path $script:Directory $name) "$name fixture"
+            "$((Get-FileHash -LiteralPath (Join-Path $script:Directory $name)).Hash)  $name"
+        }
+        $lines | Set-Content (Join-Path $script:Directory 'checksums-x64.txt')
+        Mock Assert-ReleaseMsix { }
     }
     It '公開済みと異なるタグと異なる SHA は更新しない: <Field>' -ForEach @(
         @{ Field = 'isDraft'; Value = $false }
@@ -54,7 +57,11 @@ Describe 'draft の添付と再取得' {
         Mock pwsh { $global:LASTEXITCODE = 0 }
         Mock Get-MsiPayloadProductVersion { '1.2.3+' + ('a' * 40) }
         { Invoke-Assets Verify } | Should -Not -Throw
-        Should -Invoke gh -Times 3 -Exactly
+        # 表示 1 回と、配布物 5 件の取得
+        Should -Invoke gh -Times 6 -Exactly
+        Should -Invoke Assert-ReleaseMsix -Times 1 -Exactly -ParameterFilter {
+            $ProductVersion -ceq ('1.2.3+' + ('a' * 40)) -and $ReleaseBaseUri -ceq 'https://github.com/owner/repo/releases'
+        }
         Should -Invoke Get-MsiPayloadProductVersion -Times 1 -Exactly -ParameterFilter { $MsiPath -like '*SquirrelNotifier-Setup-1.2.3-x64.msi' }
     }
     It '再取得した MSI の検証の失敗を伝える: <Case>' -ForEach @(
@@ -67,6 +74,12 @@ Describe 'draft の添付と再取得' {
         Mock pwsh { $global:LASTEXITCODE = $global:DraftAssetsTestMsiExit }
         Mock Get-MsiPayloadProductVersion { $global:DraftAssetsTestMsiVersion }
         { Invoke-Assets Verify } | Should -Throw $Message
+    }
+    It 'MSIX の検証の失敗を伝える' {
+        Mock pwsh { $global:LASTEXITCODE = 0 }
+        Mock Get-MsiPayloadProductVersion { '1.2.3+' + ('a' * 40) }
+        Mock Assert-ReleaseMsix { throw 'MSIX の署名者が公開証明書と一致しません' }
+        { Invoke-Assets Verify } | Should -Throw '*署名者が公開証明書と一致しません*'
     }
     It '成果物が無ければアップロードしない' {
         $script:Directory = Join-Path $TestDrive 'missing-assets'

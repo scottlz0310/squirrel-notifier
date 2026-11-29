@@ -77,6 +77,10 @@ dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 - 現在のユーザー向けに `%LocalAppData%\Programs\SquirrelNotifier` へインストールし、スタートメニューにショートカットを作成します。
 - 新規インストール時に、ログオン時の自動起動タスクを登録します。環境によっては登録されない場合があります。その場合は、アプリの設定画面の「自動起動」で有効にします。
 
+#### MSIX 版
+
+v0.26.1 より後のリリースには、署名した MSIX（`SquirrelNotifier-<version>-x64.msix`）と、導入と更新に使う `.appinstaller` も添付します。署名は自己署名のため、利用する各マシンで公開証明書の信頼登録が必要です。MSI 版とは併用できません。導入手順は [MSIX パッケージ](docs/msix.md#導入) を参照してください。
+
 #### アンインストール
 
 Windows の「設定 > アプリ > インストールされているアプリ」で Squirrel Notifier をアンインストールします。自動起動タスクも削除します。設定とログは `%LocalAppData%\SquirrelNotifier` にあり、インストーラーは削除しません。不要な場合は手動で削除します。
