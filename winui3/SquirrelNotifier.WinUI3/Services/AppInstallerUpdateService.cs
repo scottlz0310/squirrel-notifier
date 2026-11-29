@@ -4,6 +4,7 @@
 
 using System.Xml;
 using System.Xml.Linq;
+using SquirrelNotifier.WinUI3.Helpers;
 
 namespace SquirrelNotifier.WinUI3.Services;
 
@@ -20,12 +21,12 @@ internal sealed class AppInstallerUpdateService(
 {
     public async Task<AutoUpdateResult> CheckForUpdatesAsync(CancellationToken cancellationToken)
     {
-        Version current = ToDisplayVersion(currentVersion);
+        Version current = AppVersionFormatter.ToDisplayVersion(currentVersion);
         try
         {
             string content = await httpClient.GetStringAsync(appInstallerUri, cancellationToken).ConfigureAwait(false);
             Version published = ParsePackageVersion(content);
-            Version latest = ToDisplayVersion(published);
+            Version latest = AppVersionFormatter.ToDisplayVersion(published);
             return new AutoUpdateResult(current, latest, published > currentVersion, $"v{latest}", appInstallerUri.AbsoluteUri);
         }
         catch (Exception ex) when (ex is HttpRequestException or XmlException or InvalidDataException)
@@ -53,8 +54,4 @@ internal sealed class AppInstallerUpdateService(
             ? version
             : throw new InvalidDataException(".appinstaller からパッケージの版を読めません。");
     }
-
-    // GitHub のリリースタグと同じ 3 桁で表示・記録する。4 桁目が 0 でない版は省略しない
-    private static Version ToDisplayVersion(Version version)
-        => version.Revision == 0 ? new Version(version.Major, version.Minor, version.Build) : version;
 }

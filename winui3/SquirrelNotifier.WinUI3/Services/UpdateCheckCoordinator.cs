@@ -2,6 +2,8 @@
 // Copyright (c) PlaceholderCompany. All rights reserved.
 // </copyright>
 
+using SquirrelNotifier.WinUI3.Helpers;
+
 namespace SquirrelNotifier.WinUI3.Services;
 
 internal enum UpdateDialogAction
@@ -175,7 +177,8 @@ internal sealed class UpdateCheckCoordinator(
             if (isManual)
             {
                 await showDialogAsync(new UpdateDialogPresentation(
-                    "最新バージョンを利用中です", "新しいバージョンは見つかりませんでした。"));
+                    "最新バージョンを利用中です",
+                    $"最新バージョン {AppVersionFormatter.Format(result.CurrentVersion)} を利用中です。"));
             }
 
             return null;
@@ -191,7 +194,7 @@ internal sealed class UpdateCheckCoordinator(
             : "更新して再起動しますか？実行中のレビューがある場合は、終了を待って適用します。";
         UpdateDialogAction action = await showDialogAsync(new UpdateDialogPresentation(
             _availableTitle,
-            $"最新バージョン {result.LatestVersion} がリリースされています。{question}",
+            $"現在 {AppVersionFormatter.Format(result.CurrentVersion)} → 最新 {AppVersionFormatter.Format(result.LatestVersion)}\n{question}",
             applier is null ? "ダウンロード" : "更新して再起動",
             "このバージョンをスキップ",
             "後で"));

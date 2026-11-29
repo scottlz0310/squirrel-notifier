@@ -180,6 +180,7 @@ internal sealed partial class MainWindow : Window
                 notice.Title,
                 notice.Message,
                 onClick: () => _ = _trayCommandCoordinator!.ExecuteAsync(TrayMenuCommand.CheckForUpdates))));
+        AppVersionText.Text = _appUpdate.CurrentVersionText;
         _agentExecutionWindowCoordinator = new AgentExecutionWindowCoordinator(
             launch => new AgentExecutionWindowAdapter(
                 new AgentExecutionWindow(

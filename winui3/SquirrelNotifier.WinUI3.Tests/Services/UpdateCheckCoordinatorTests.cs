@@ -48,7 +48,7 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
             dialog.PrimaryButtonText.Should().Be(hasUpdate ? "ダウンロード" : string.Empty);
             dialog.SecondaryButtonText.Should().Be(hasUpdate ? "このバージョンをスキップ" : string.Empty);
             dialog.CloseButtonText.Should().Be(hasUpdate ? "後で" : "閉じる");
-            dialog.Message.Should().Contain(hasUpdate ? "2.0.0" : "新しいバージョンは見つかりませんでした。");
+            dialog.Message.Should().Contain(hasUpdate ? "現在 1.0.0 → 最新 2.0.0" : "最新バージョン 1.0.0 を利用中です。");
         }
 
         _settings.Settings.LastSkippedVersion.Should().Be(skippedVersion ?? string.Empty);

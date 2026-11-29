@@ -53,9 +53,14 @@ internal sealed class AppUpdate : IDisposable
         _notifyUpdate = host.NotifyUpdate;
         _schedule = new UpdateCheckSchedule(host.RequestBackgroundCheck, clock);
 
+        // パッケージ版はパッケージの版、それ以外は実行ファイルの版。表示と更新の判定で同じ版を使う
+        Version currentVersion = accessor?.CurrentVersion ?? gitHubUpdates.CurrentVersion;
+        CurrentVersionText = AppVersionFormatter.Format(currentVersion);
+
         if (accessor?.AppInstallerUri is not Uri appInstallerUri)
         {
-            Check = new UpdateCheckCoordinator(gitHubUpdates.CheckForUpdatesAsync, settingsService, loggingService, urlOpener);
+            Check = new UpdateCheckCoordinator(
+                token => gitHubUpdates.CheckForUpdatesAsync(currentVersion, token), settingsService, loggingService, urlOpener);
             return;
         }
 
@@ -66,7 +71,7 @@ internal sealed class AppUpdate : IDisposable
         }
 
         var updates = new AppInstallerUpdateService(
-            appInstallerUri, accessor.CurrentVersion, loggingService, httpClient ?? _appInstallerClient!);
+            appInstallerUri, currentVersion, loggingService, httpClient ?? _appInstallerClient!);
         _apply = new UpdateApplyCoordinator(
             accessor,
             host.IsReviewActive,
@@ -80,6 +85,9 @@ internal sealed class AppUpdate : IDisposable
     }
 
     public UpdateCheckCoordinator Check { get; }
+
+    /// <summary>Gets 画面に表示する現在の版.</summary>
+    public string CurrentVersionText { get; }
 
     public bool IsApplyPending => _apply?.IsPending ?? false;
 
