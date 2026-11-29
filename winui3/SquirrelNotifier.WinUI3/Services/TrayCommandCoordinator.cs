@@ -47,6 +47,8 @@ internal sealed class TrayCommandCoordinator
                 await _stopSubscriptionAsync();
                 break;
             case TrayMenuCommand.CheckForUpdates:
+                // 結果はウィンドウ内のダイアログで示すため、常駐中は先にウィンドウを開く
+                _openWindow();
                 await _checkForUpdatesAsync();
                 break;
             case TrayMenuCommand.Exit:

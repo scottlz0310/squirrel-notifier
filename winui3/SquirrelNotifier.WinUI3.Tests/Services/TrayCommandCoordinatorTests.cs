@@ -17,16 +17,16 @@ public class TrayCommandCoordinatorTests
     [InlineData("Open", "open")]
     [InlineData("Start", "start")]
     [InlineData("Stop", "stop")]
-    [InlineData("CheckForUpdates", "check-for-updates")]
+    [InlineData("CheckForUpdates", "open", "check-for-updates")]
     [InlineData("Exit", "exit")]
-    public async Task ExecuteAsync_ShouldDispatchSelectedCommand(string commandName, string expectedAction)
+    public async Task ExecuteAsync_ShouldDispatchSelectedCommand(string commandName, params string[] expectedActions)
     {
         List<string> actions = new();
         TrayCommandCoordinator coordinator = CreateCoordinator(actions);
 
         await coordinator.ExecuteAsync(Enum.Parse<TrayMenuCommand>(commandName));
 
-        actions.Should().Equal(expectedAction);
+        actions.Should().Equal(expectedActions);
     }
 
     [Theory]

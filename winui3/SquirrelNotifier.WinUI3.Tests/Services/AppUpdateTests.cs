@@ -17,6 +17,7 @@ public sealed class AppUpdateTests : IDisposable
     private readonly List<string> _operations = [];
     private readonly List<UpdateDialogPresentation> _dialogs = [];
     private SubscriptionState _subscriptionState = SubscriptionState.Running;
+    private readonly List<UpdateNotice> _notices = [];
     private bool _isWindowVisible;
 
     [Theory]
@@ -121,6 +122,26 @@ public sealed class AppUpdateTests : IDisposable
         update.IsApplyPending.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CheckInBackgroundAsync_ShouldNotifyAfterScheduleRequestsCheck(bool usesAppInstaller)
+    {
+        var time = new ScheduleTimeProvider();
+        using AppUpdate update = Create(
+            usesAppInstaller ? CreateAccessor().Object : null,
+            usesAppInstaller
+                ? "<AppInstaller><MainPackage Version=\"2.0.0.0\" /></AppInstaller>"
+                : "{\"tag_name\":\"v99.0.0\",\"html_url\":\"https://example.com/r\"}",
+            time);
+
+        time.Advance(TimeSpan.FromMinutes(15));
+
+        _operations.Should().Equal("background-check");
+        await update.CheckInBackgroundAsync();
+        _notices.Should().ContainSingle().Which.Message.Should().Contain(usesAppInstaller ? "2.0.0" : "99.0.0");
+    }
+
     [Fact]
     public void TakeCarriedReviews_ShouldLogUnreadableFile()
     {
@@ -183,9 +204,11 @@ public sealed class AppUpdateTests : IDisposable
             () => _operations.Add("start"),
             () => _isWindowVisible,
             message => _operations.Add($"failure:{message}"),
-            () => _operations.Add("reevaluate"));
+            () => _operations.Add("reevaluate"),
+            () => _operations.Add("background-check"),
+            _notices.Add);
 
-    private AppUpdate Create(IPackageUpdateAccessor? accessor, string response)
+    private AppUpdate Create(IPackageUpdateAccessor? accessor, string response, TimeProvider? timeProvider = null)
     {
         var logging = new LoggingService(_directory);
         var client = new HttpClient(new StubHandler(response));
@@ -197,7 +220,8 @@ public sealed class AppUpdateTests : IDisposable
             Mock.Of<IUrlOpener>(),
             CreateHost(),
             client,
-            () => TimeSpan.FromMinutes(10));
+            () => TimeSpan.FromMinutes(10),
+            timeProvider);
     }
 
     private Task<UpdateDialogAction> ShowAndCloseAsync(UpdateDialogPresentation dialog)

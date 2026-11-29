@@ -10,7 +10,8 @@ namespace SquirrelNotifier.WinUI3.Services;
 internal sealed record TrayNotificationPresentation(
     string Title,
     string Message,
-    NotificationIcon Icon);
+    NotificationIcon Icon,
+    Action? OnClick = null);
 
 /// <summary>購読状態を画面とトレイへ反映するための値.</summary>
 internal sealed record SubscriptionStatePresentation(

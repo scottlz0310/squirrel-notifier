@@ -28,6 +28,7 @@ internal sealed class TrayIconService : IDisposable
             TaskbarIcon.IconProperty,
             OnIconChanged);
         _taskbarIcon.TrayIcon.Created += OnTrayIconCreated;
+        _taskbarIcon.TrayIcon.MessageWindow.MouseEventReceived += OnTrayMouseEventReceived;
         _notificationCoordinator = new TrayNotificationCoordinator(
             notification => _taskbarIcon.ShowNotification(
                 notification.Title,
@@ -69,9 +70,10 @@ internal sealed class TrayIconService : IDisposable
     public void ShowNotification(
         string title,
         string message,
-        H.NotifyIcon.Core.NotificationIcon icon = H.NotifyIcon.Core.NotificationIcon.None)
+        H.NotifyIcon.Core.NotificationIcon icon = H.NotifyIcon.Core.NotificationIcon.None,
+        Action? onClick = null)
     {
-        _notificationCoordinator.Show(new TrayNotificationPresentation(title, message, icon));
+        _notificationCoordinator.Show(new TrayNotificationPresentation(title, message, icon, onClick));
     }
 
     public void ShowReviewPopup()
@@ -89,6 +91,7 @@ internal sealed class TrayIconService : IDisposable
     {
         _taskbarIcon.UnregisterPropertyChangedCallback(TaskbarIcon.IconProperty, _iconChangedCallbackToken);
         _taskbarIcon.TrayIcon.Created -= OnTrayIconCreated;
+        _taskbarIcon.TrayIcon.MessageWindow.MouseEventReceived -= OnTrayMouseEventReceived;
         _taskbarIcon.Dispose();
     }
 
@@ -100,6 +103,19 @@ internal sealed class TrayIconService : IDisposable
     private void OnTrayIconCreated(object? sender, EventArgs args)
     {
         MarkReady();
+    }
+
+    private void OnTrayMouseEventReceived(object? sender, H.NotifyIcon.Core.MessageWindow.MouseEventReceivedEventArgs args)
+    {
+        if (args.MouseEvent != H.NotifyIcon.Core.MouseEvent.BalloonToolTipClicked)
+        {
+            return;
+        }
+
+        if (!_taskbarIcon.DispatcherQueue.TryEnqueue(_notificationCoordinator.HandleClick))
+        {
+            _ = _writeLogAsync("[UI] 通知のクリックを UI へ配送できませんでした。");
+        }
     }
 
     private void EnsureCreated()

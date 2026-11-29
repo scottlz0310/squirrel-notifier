@@ -27,6 +27,9 @@ internal sealed record UpdateDialogPresentation(
     public bool IsUpdateAvailable => PrimaryButtonText.Length > 0 && !IsWaitingNotice;
 }
 
+/// <summary>定期確認で見つけた更新を知らせる通知の文言.</summary>
+internal sealed record UpdateNotice(string Title, string Message);
+
 /// <summary>更新チェックの結果解釈、スキップ設定、ダイアログ表示中を含む再入抑止を担当する.</summary>
 /// <remarks>UI スレッドから呼び出す。表示のため await 後も呼び出し元のコンテキストを維持する.</remarks>
 /// <param name="checkAsync">更新確認を実行する非同期デリゲート.</param>
@@ -43,7 +46,12 @@ internal sealed class UpdateCheckCoordinator(
     TimeSpan? timeout = null,
     IUpdateApplier? applier = null)
 {
+    private const string _availableTitle = "新しいバージョンがあります";
+
+    // このプロセスで利用者に知らせた版。定期確認は同じ版を繰り返し知らせない
+    private readonly HashSet<string> _announcedVersions = [];
     private bool _isChecking;
+    private bool _isBackgroundChecking;
 
     public async Task CheckAsync(bool isManual, Func<UpdateDialogPresentation, Task<UpdateDialogAction>> showDialogAsync)
     {
@@ -77,6 +85,52 @@ internal sealed class UpdateCheckCoordinator(
         }
     }
 
+    /// <summary>
+    /// 利用者の操作なしに更新を確認し、まだ知らせていない版だけを通知する（#569）。
+    /// 失敗はログに残し、利用者には知らせない.
+    /// </summary>
+    /// <param name="notify">通知の表示先.</param>
+    /// <returns>確認の完了を表す Task.</returns>
+    public async Task CheckInBackgroundAsync(Action<UpdateNotice> notify)
+    {
+        if (_isChecking || _isBackgroundChecking || applier is { IsPending: true })
+        {
+            return;
+        }
+
+        _isBackgroundChecking = true;
+        try
+        {
+            AutoUpdateResult result = await FetchAsync();
+
+            // 確認の間に利用者の確認が始まった場合は、そちらのダイアログに任せる
+            if (_isChecking || applier is { IsPending: true }
+                || result.ErrorMessage is not null || !result.HasUpdate || IsSkipped(result)
+                || !_announcedVersions.Add(GetVersionKey(result)))
+            {
+                return;
+            }
+
+            // 判定から通知までは await を挟まない。待つ間に利用者の確認が進むと、同じ版やスキップした版を通知する
+            notify(new UpdateNotice(
+                _availableTitle,
+                $"最新バージョン {result.LatestVersion} がリリースされています。クリックすると更新の画面を開きます。"));
+            await loggingService.WriteAsync($"[Update] 新しいバージョン {result.LatestVersion} を通知しました。");
+        }
+        catch (Exception ex)
+        {
+            string message = ex is OperationCanceledException ? "更新チェックがタイムアウトしました。" : ex.Message;
+            await loggingService.WriteAsync($"定期の更新チェック中にエラーが発生しました: {message}");
+        }
+        finally
+        {
+            _isBackgroundChecking = false;
+        }
+    }
+
+    private static string GetVersionKey(AutoUpdateResult result)
+        => string.IsNullOrEmpty(result.Tag) ? result.LatestVersion.ToString() : result.Tag;
+
     private static async Task ShowWaitingAsync(
         IUpdateApplier waiting, Func<UpdateDialogPresentation, Task<UpdateDialogAction>> showDialogAsync)
     {
@@ -109,11 +163,7 @@ internal sealed class UpdateCheckCoordinator(
             return null;
         }
 
-        AutoUpdateResult result;
-        using (var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(10)))
-        {
-            result = await checkAsync(cts.Token);
-        }
+        AutoUpdateResult result = await FetchAsync();
 
         if (result.ErrorMessage is not null)
         {
@@ -131,8 +181,7 @@ internal sealed class UpdateCheckCoordinator(
             return null;
         }
 
-        if (!isManual && !string.IsNullOrEmpty(result.Tag)
-            && result.Tag == settingsService.Settings.LastSkippedVersion)
+        if (!isManual && IsSkipped(result))
         {
             return null;
         }
@@ -141,11 +190,12 @@ internal sealed class UpdateCheckCoordinator(
             ? "ダウンロードページを開きますか？"
             : "更新して再起動しますか？実行中のレビューがある場合は、終了を待って適用します。";
         UpdateDialogAction action = await showDialogAsync(new UpdateDialogPresentation(
-            "新しいバージョンがあります",
+            _availableTitle,
             $"最新バージョン {result.LatestVersion} がリリースされています。{question}",
             applier is null ? "ダウンロード" : "更新して再起動",
             "このバージョンをスキップ",
             "後で"));
+        _announcedVersions.Add(GetVersionKey(result));
         if (action == UpdateDialogAction.Accept)
         {
             if (applier is not null)
@@ -168,4 +218,13 @@ internal sealed class UpdateCheckCoordinator(
 
         return null;
     }
+
+    private async Task<AutoUpdateResult> FetchAsync()
+    {
+        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(10));
+        return await checkAsync(cts.Token);
+    }
+
+    private bool IsSkipped(AutoUpdateResult result)
+        => !string.IsNullOrEmpty(result.Tag) && result.Tag == settingsService.Settings.LastSkippedVersion;
 }
