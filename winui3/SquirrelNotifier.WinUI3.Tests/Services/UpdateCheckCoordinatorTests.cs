@@ -420,6 +420,36 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
         await user;
     }
 
+    // 通知の記録を書く間に利用者の確認が進んでも、その後からトレイ通知を出さない
+    [Fact]
+    public async Task CheckInBackgroundAsync_ShouldNotifyBeforeUserCanInterruptWhileLogging()
+    {
+        var logging = new TaskCompletionSource();
+        using var release = new ManualResetEventSlim();
+        _logging.LogAppended += (_, line) =>
+        {
+            if (line.Contains("[Update] 新しいバージョン", StringComparison.Ordinal))
+            {
+                logging.SetResult();
+                release.Wait(TimeSpan.FromSeconds(5));
+            }
+        };
+        List<string> operations = [];
+        UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(Result(true)));
+
+        Task background = Task.Run(() => coordinator.CheckInBackgroundAsync(_ => operations.Add("notify")));
+        await logging.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await coordinator.CheckAsync(true, _ =>
+        {
+            operations.Add("dialog");
+            return Task.FromResult(UpdateDialogAction.Skip);
+        });
+        release.Set();
+        await background;
+
+        operations.Should().Equal("notify", "dialog");
+    }
+
     public void Dispose()
     {
         Directory.Delete(_directory, recursive: true);

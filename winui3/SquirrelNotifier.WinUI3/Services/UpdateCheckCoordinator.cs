@@ -111,10 +111,11 @@ internal sealed class UpdateCheckCoordinator(
                 return;
             }
 
-            await loggingService.WriteAsync($"[Update] 新しいバージョン {result.LatestVersion} を通知します。");
+            // 判定から通知までは await を挟まない。待つ間に利用者の確認が進むと、同じ版やスキップした版を通知する
             notify(new UpdateNotice(
                 _availableTitle,
                 $"最新バージョン {result.LatestVersion} がリリースされています。クリックすると更新の画面を開きます。"));
+            await loggingService.WriteAsync($"[Update] 新しいバージョン {result.LatestVersion} を通知しました。");
         }
         catch (Exception ex)
         {
