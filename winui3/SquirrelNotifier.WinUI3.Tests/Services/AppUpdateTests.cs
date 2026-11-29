@@ -19,6 +19,9 @@ public sealed class AppUpdateTests : IDisposable
     private SubscriptionState _subscriptionState = SubscriptionState.Running;
     private readonly List<UpdateNotice> _notices = [];
     private readonly List<string?> _availableVersions = [];
+    private readonly List<ReviewEvent> _processing = [];
+    private readonly List<bool> _applying = [];
+    private int _applyingNotices;
     private bool _isWindowVisible;
 
     [Theory]
@@ -44,7 +47,10 @@ public sealed class AppUpdateTests : IDisposable
     public async Task Check_ShouldApplyAppInstallerUpdateAndCarryHeldReviews(bool isWindowVisible, string restartArguments)
     {
         _isWindowVisible = isWindowVisible;
-        _queue.AddOrReplace(new ReviewEvent { EventId = "held", Repository = "owner/repo", PrNumber = 1 });
+        var held = new ReviewEvent { EventId = "held", Repository = "owner/repo", PrNumber = 1 };
+        _queue.AddOrReplace(held);
+        _processing.Add(held);
+        _processing.Add(new ReviewEvent { EventId = "checking", Repository = "owner/repo", PrNumber = 2 });
         var processExit = new TaskCompletionSource();
         Mock<IPackageUpdateAccessor> accessor = CreateAccessor();
         accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>())).Returns(() =>
@@ -66,7 +72,9 @@ public sealed class AppUpdateTests : IDisposable
         _dialogs.Should().ContainSingle().Which.PrimaryButtonText.Should().Be("更新して再起動");
         _operations.Should().Equal("suspend", "apply");
         accessor.Verify(a => a.ApplyAsync(It.IsAny<Uri>(), restartArguments), Times.Once);
-        update.TakeCarriedReviews().Should().ContainSingle().Which.EventId.Should().Be("held");
+        update.TakeCarriedReviews().Select(reviewEvent => reviewEvent.EventId).Should().Equal("held", "checking");
+        _applyingNotices.Should().Be(1);
+        _applying.Should().Equal(true);
     }
 
     [Theory]
@@ -122,6 +130,9 @@ public sealed class AppUpdateTests : IDisposable
         _operations[3].Should().StartWith("failure:登録に失敗").And.Contain("適用前の状態へ戻す処理にも失敗しました");
         _operations[4].Should().Be("reevaluate");
         update.IsApplyPending.Should().BeFalse();
+
+        // 削除できなかった引き継ぎは、次の起動で処理しない
+        update.TakeCarriedReviews().Should().BeEmpty();
     }
 
     [Theory]
@@ -245,7 +256,10 @@ public sealed class AppUpdateTests : IDisposable
             () => _operations.Add("reevaluate"),
             () => _operations.Add("background-check"),
             _notices.Add,
-            _availableVersions.Add);
+            _availableVersions.Add,
+            () => [.. _processing],
+            () => _applyingNotices++,
+            _applying.Add);
 
     private AppUpdate Create(IPackageUpdateAccessor? accessor, string response, TimeProvider? timeProvider = null)
     {

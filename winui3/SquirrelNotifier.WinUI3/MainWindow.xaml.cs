@@ -181,7 +181,14 @@ internal sealed partial class MainWindow : Window
                 notice.Title,
                 notice.Message,
                 onClick: () => _ = _trayCommandCoordinator!.ExecuteAsync(TrayMenuCommand.CheckForUpdates)),
-            version => _trayAppearance!.ApplyAvailableVersion(version)));
+            version => _trayAppearance!.ApplyAvailableVersion(version),
+            () => _reviewEventProcessingCoordinator!.ProcessingSnapshot(),
+            () => _trayIconService!.ShowNotification(UpdateApplyingText.NotificationTitle, UpdateApplyingText.NotificationMessage),
+            isApplying =>
+            {
+                AppVersionText.Text = UpdateApplyingText.FormatHeader(_appUpdate!.CurrentVersionText, isApplying);
+                _trayAppearance!.ApplyUpdateInProgress(isApplying);
+            }));
         AppVersionText.Text = _appUpdate.CurrentVersionText;
         _agentExecutionWindowCoordinator = new AgentExecutionWindowCoordinator(
             launch => new AgentExecutionWindowAdapter(
@@ -199,7 +206,8 @@ internal sealed partial class MainWindow : Window
             _loggingService,
             _reviewStartCoordinator.TryStartAutomaticallyAsync,
             _reviewCycleCoordinator,
-            _reviewStartCoordinator.IsWaitingForCiSettle);
+            _reviewStartCoordinator.IsWaitingForCiSettle,
+            _reviewStartCoordinator.GetReviewerStartGeneration);
         _launcherService.RunCompleted += OnPendingReviewReevaluationRequested;
         _reviewStartCoordinator.StartAbandoned += OnPendingReviewReevaluationRequested;
 

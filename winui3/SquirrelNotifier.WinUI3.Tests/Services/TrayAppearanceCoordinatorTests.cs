@@ -50,6 +50,27 @@ public sealed class TrayAppearanceCoordinatorTests
         _tooltips[^1].Should().Be("Squirrel Notifier - 更新があります（0.26.4） - Error: x");
     }
 
+    [Fact]
+    public void ApplyUpdateInProgress_ShouldShowStatusInsteadOfAvailabilityAndRestoreIt()
+    {
+        TrayAppearanceCoordinator coordinator = Create();
+        coordinator.ApplySubscription("squirrel-notifier.ico", "Squirrel Notifier");
+        coordinator.ApplyAvailableVersion("0.27.1");
+
+        coordinator.ApplyUpdateInProgress(true);
+
+        _icons[^1].Should().Be("squirrel-notifier-update.ico");
+        _tooltips[^1].Should().Be("Squirrel Notifier - 更新を適用中");
+
+        // 適用中に購読状態が変わっても、適用中の表示を保つ
+        coordinator.ApplySubscription("squirrel-notifier-error.ico", "Squirrel Notifier - Error: x");
+        _tooltips[^1].Should().Be("Squirrel Notifier - 更新を適用中 - Error: x");
+
+        coordinator.ApplyUpdateInProgress(false);
+
+        _tooltips[^1].Should().Be("Squirrel Notifier - 更新があります（0.27.1） - Error: x");
+    }
+
     // 組み立てるファイル名のアイコンが配布物に含まれる
     [Theory]
     [InlineData("squirrel-notifier.ico")]

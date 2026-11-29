@@ -196,6 +196,15 @@ internal sealed class ReviewStartCoordinator
     public bool IsWaitingForCiSettle(ReviewEvent reviewEvent) => _ciSettleGate?.IsWaiting(reviewEvent) ?? false;
 
     /// <summary>
+    /// このプロセスで、この PR の reviewer を起動した回数を返す。手動と自動の起動を数える。
+    /// 値が変わっていれば、それより前に受信したイベントは、起動したレビューが引き受けている.
+    /// </summary>
+    /// <param name="reviewEvent">対象 PR のイベント.</param>
+    /// <returns>起動した回数.</returns>
+    public int GetReviewerStartGeneration(ReviewEvent reviewEvent)
+        => _reviewerStartGenerations.GetValueOrDefault(GetPullRequestKey(reviewEvent));
+
+    /// <summary>
     /// 「レビュー自動開始」設定（#254）に従って reviewer を自動起動する。
     /// 起動を見送った場合はその理由を Recent activity へ残す。別のレビューが実行中で見送った場合は、
     /// 実行終了後に再評価するためイベントを保留する（#339）。required checks が未確定の場合は、
@@ -481,9 +490,6 @@ internal sealed class ReviewStartCoordinator
             ReviewAutoStartOutcome.SkippedUnsupportedReason => ReviewStartStatus.SkippedUnsupportedReason,
             _ => ReviewStartStatus.SkippedBusy,
         };
-
-    private int GetReviewerStartGeneration(ReviewEvent reviewEvent)
-        => _reviewerStartGenerations.GetValueOrDefault(GetPullRequestKey(reviewEvent));
 
     // 評価の途中で同じ PR が起動された。起動済みのレビューに任せ、保留へ戻さず、待機の状態も残さない
     // （CI の確認で作り直された状態が、次の評価に持ち越されないようにする）

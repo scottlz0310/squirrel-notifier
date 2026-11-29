@@ -2,6 +2,8 @@
 // Copyright (c) PlaceholderCompany. All rights reserved.
 // </copyright>
 
+using SquirrelNotifier.WinUI3.Helpers;
+
 namespace SquirrelNotifier.WinUI3.Services;
 
 /// <summary>更新の適用を依頼する側から見た操作.</summary>
@@ -42,6 +44,8 @@ internal interface IUpdateRestartPreparation
 /// <param name="reportFailure">適用できなかった理由を利用者へ知らせる.</param>
 /// <param name="requestReevaluation">UI スレッドで保留の再評価（と適用の再試行）を依頼する.</param>
 /// <param name="timeProvider">起動からの経過を待つタイマーの提供元.</param>
+/// <param name="notifyApplying">適用を始めたことを利用者へ知らせる.</param>
+/// <param name="showApplying">適用中の表示を切り替える.</param>
 internal sealed class UpdateApplyCoordinator(
     IPackageUpdateAccessor accessor,
     Func<bool> isReviewActive,
@@ -50,7 +54,9 @@ internal sealed class UpdateApplyCoordinator(
     LoggingService loggingService,
     Action<string> reportFailure,
     Action requestReevaluation,
-    TimeProvider timeProvider) : IUpdateApplier, IDisposable
+    TimeProvider timeProvider,
+    Action notifyApplying,
+    Action<bool> showApplying) : IUpdateApplier, IDisposable
 {
     // Windows は起動から 60 秒未満のプロセスを再起動しないため、余裕を足して待つ
     internal static readonly TimeSpan MinimumUptime = TimeSpan.FromSeconds(65);
@@ -120,6 +126,8 @@ internal sealed class UpdateApplyCoordinator(
                 ?? throw new InvalidOperationException(".appinstaller の URI を取得できません。");
             string restartArguments = await preparation.PrepareAsync();
             await loggingService.WriteAsync($"[Update] 更新を適用して再起動します: {uri.AbsoluteUri}");
+            notifyApplying();
+            showApplying(true);
             await accessor.ApplyAsync(uri, restartArguments);
 
             // 適用できる場合はここへ到達する前にプロセスが終了する
@@ -127,7 +135,7 @@ internal sealed class UpdateApplyCoordinator(
         }
         catch (Exception ex)
         {
-            failure = ex.Message;
+            failure = ErrorMessageText.Collapse(ex.Message);
         }
 
         await loggingService.WriteAsync($"[Update] 更新の適用に失敗しました: {failure}");
@@ -142,6 +150,7 @@ internal sealed class UpdateApplyCoordinator(
         }
 
         _state = ApplyState.Idle;
+        showApplying(false);
         reportFailure(failure);
         requestReevaluation();
     }

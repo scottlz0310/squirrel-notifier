@@ -2,6 +2,8 @@
 // Copyright (c) PlaceholderCompany. All rights reserved.
 // </copyright>
 
+using SquirrelNotifier.WinUI3.Models;
+
 namespace SquirrelNotifier.WinUI3.Services;
 
 /// <summary>
@@ -19,7 +21,10 @@ internal sealed class UpdateRestartPreparation(AppUpdateHost host) : IUpdateRest
 
         // 受信を先に止め、適用が終わるまで開始させない。購読の子プロセスを残さず、保存の後に保留が増えないようにする
         await host.SuspendSubscriptionAsync();
-        host.CarryOver.Save(host.PendingReviews.Snapshot());
+
+        // PR の状態確認などの処理中のイベントは、まだ保留に入っていないため、合わせて引き継ぐ
+        IReadOnlyList<ReviewEvent> pending = host.PendingReviews.Snapshot();
+        host.CarryOver.Save([.. pending, .. host.GetProcessingReviews().Where(reviewEvent => !pending.Contains(reviewEvent))]);
         return wasWindowVisible ? string.Empty : "--tray";
     }
 
@@ -32,8 +37,8 @@ internal sealed class UpdateRestartPreparation(AppUpdateHost host) : IUpdateRest
             host.StartSubscription();
         }
 
-        // 保留はメモリに残っているため、保存した分は破棄する
-        host.CarryOver.Delete();
+        // 保留と処理中のイベントはメモリに残っているため、保存した分は破棄する
+        host.CarryOver.Discard();
         return Task.CompletedTask;
     }
 }

@@ -20,6 +20,8 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
     private bool _isReviewActive;
     private TimeSpan _uptime = TimeSpan.FromMinutes(10);
     private int _reevaluations;
+    private int _applyingNotices;
+    private readonly List<bool> _applying = [];
 
     // 適用できた場合はプロセスが終了するため、戻らない Task で表す
     private readonly TaskCompletionSource _processExit = new();
@@ -164,6 +166,47 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _reevaluations.Should().Be(1);
     }
 
+    [Fact]
+    public async Task RequestAsync_ShouldNotifyAndShowApplyingUntilFailure()
+    {
+        UpdateApplyCoordinator coordinator = Create();
+        Task request = coordinator.RequestAsync();
+        await ApplyStartedAsync();
+
+        _applyingNotices.Should().Be(1);
+        _applying.Should().Equal(true);
+
+        // プロセスが終了せずに適用が戻るのは失敗
+        _processExit.SetResult();
+        await request;
+
+        _applying.Should().Equal(true, false);
+    }
+
+    [Fact]
+    public async Task RequestAsync_ShouldReportRepeatedErrorTextOnce()
+    {
+        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>()))
+            .ThrowsAsync(new InvalidOperationException("見つかりません (404)。\r\n\r\n見つかりません (404)。\r\n"));
+        UpdateApplyCoordinator coordinator = Create();
+
+        await coordinator.RequestAsync();
+
+        _failures.Should().Equal("見つかりません (404)。");
+    }
+
+    [Fact]
+    public async Task RequestAsync_ShouldNotNotifyWhenPreparationFails()
+    {
+        _preparation.Setup(preparation => preparation.PrepareAsync()).ThrowsAsync(new IOException("保存に失敗"));
+        UpdateApplyCoordinator coordinator = Create();
+
+        await coordinator.RequestAsync();
+
+        _applyingNotices.Should().Be(0);
+        _applying.Should().Equal(false);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))
@@ -183,7 +226,9 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
             new LoggingService(_directory),
             _failures.Add,
             () => _reevaluations++,
-            _time);
+            _time,
+            () => _applyingNotices++,
+            _applying.Add);
 
     private sealed class ManualTimeProvider : TimeProvider
     {

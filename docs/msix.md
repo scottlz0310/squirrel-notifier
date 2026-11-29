@@ -188,10 +188,10 @@ Import-Certificate -FilePath .\SquirrelNotifier-signing.cer -CertStoreLocation C
 
 1. 更新の確認は、導入に使った `.appinstaller` を取得し、`MainPackage` の版を実行中のパッケージの版と比べます。確認の契機は、ウィンドウを表示する起動、トレイメニューの「アプリの更新を確認」、常駐中の定期確認です。
 2. 「更新して再起動」を選ぶと、実行中のレビューがなくなり、起動から 65 秒が経過するまで待ちます。Windows は起動から 60 秒未満のプロセスを再起動しないためです。待つ間は新しいレビューを開始せず、「アプリの更新を確認」から取りやめられます。
-3. 購読を止めて適用が終わるまで開始を受け付けないようにし、保留中のレビューを `update-carryover.json` に保存してから、`RegisterApplicationRestart` と `PackageManager.AddPackageByUriAsync`（`ForceTargetAppShutdown`）で適用します。追加の capability は要りません。
+3. 購読を止めて適用が終わるまで開始を受け付けないようにし、保留中のレビューと、PR の状態確認などの処理中のレビュー（受信後に同じ PR の reviewer を起動した分は除く）を `update-carryover.json` に保存してから、`RegisterApplicationRestart` と `PackageManager.AddPackageByUriAsync`（`ForceTargetAppShutdown`）で適用します。追加の capability は要りません。適用を始めるとトレイ通知で知らせ、ウィンドウの見出しとトレイアイコンの説明に「更新を適用中」と表示します。進捗率は表示しません。Windows の進捗は、ダウンロードの間は届かず、32% までが一度に届いた後は再起動まで増えないためです（Windows 11 26100 で確認）。適用の終盤は、ウィンドウが操作に応答しません。
 4. 再起動後、保存したレビューを受信したときと同じ経路で処理します。ウィンドウを表示していなかった場合は `--tray` で起動します。
 
-適用に失敗した場合と、再起動されずに戻った場合は、トレイに理由を通知し、購読を再開します。`.msix` を直接導入した場合は、MSI 版と同じく GitHub の最新リリースを確認してリリースページを開きます。
+適用に失敗した場合と、再起動されずに戻った場合は、適用中の表示を消してトレイに理由を通知し、購読を再開します。保存した引き継ぎは破棄し、削除できない場合は `update-carryover.discarded` に記録して、次の起動で処理しません。`.msix` を直接導入した場合は、MSI 版と同じく GitHub の最新リリースを確認してリリースページを開きます。
 
 ### 常駐中の定期確認と通知
 

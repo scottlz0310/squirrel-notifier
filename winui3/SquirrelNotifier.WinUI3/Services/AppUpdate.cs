@@ -22,7 +22,10 @@ internal sealed record AppUpdateHost(
     Action RequestReevaluation,
     Action RequestBackgroundCheck,
     Action<UpdateNotice> NotifyUpdate,
-    Action<string?> ShowAvailableVersion);
+    Action<string?> ShowAvailableVersion,
+    Func<IReadOnlyList<ReviewEvent>> GetProcessingReviews,
+    Action NotifyApplying,
+    Action<bool> ShowApplying);
 
 /// <summary>
 /// 配布方式に合う更新の確認と適用を組み立てて保持する（#569）。
@@ -85,7 +88,9 @@ internal sealed class AppUpdate : IDisposable
             loggingService,
             host.ReportFailure,
             host.RequestReevaluation,
-            clock);
+            clock,
+            host.NotifyApplying,
+            host.ShowApplying);
         Check = new UpdateCheckCoordinator(
             updates.CheckForUpdatesAsync,
             settingsService,

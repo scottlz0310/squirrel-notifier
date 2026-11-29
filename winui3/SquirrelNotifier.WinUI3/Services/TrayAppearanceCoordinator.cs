@@ -18,6 +18,7 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
     private string _iconFileName = SubscriptionStateCoordinator.NormalIconFileName;
     private string _tooltip = SubscriptionStateCoordinator.ApplicationTitle;
     private string? _availableVersion;
+    private bool _isApplying;
 
     public void ApplySubscription(string iconFileName, string tooltip)
     {
@@ -32,19 +33,26 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
         Render();
     }
 
+    /// <summary>更新を適用中かを反映する.</summary>
+    /// <param name="isApplying">更新を適用中か.</param>
+    public void ApplyUpdateInProgress(bool isApplying)
+    {
+        _isApplying = isApplying;
+        Render();
+    }
+
     private void Render()
     {
-        if (_availableVersion is null)
-        {
-            updateIcon(_iconFileName);
-            updateTooltip(_tooltip);
-            return;
-        }
+        updateIcon(_availableVersion is null
+            ? _iconFileName
+            : $"{Path.GetFileNameWithoutExtension(_iconFileName)}-update.ico");
 
-        updateIcon($"{Path.GetFileNameWithoutExtension(_iconFileName)}-update.ico");
+        string? update = _isApplying
+            ? UpdateApplyingText.Status
+            : _availableVersion is null ? null : UpdateAvailabilityText.Format(_availableVersion);
 
         // ツールチップは長いと末尾が切れるため、エラーの内容より前に置く
         string title = SubscriptionStateCoordinator.ApplicationTitle;
-        updateTooltip($"{title} - {UpdateAvailabilityText.Format(_availableVersion)}{_tooltip[title.Length..]}");
+        updateTooltip(update is null ? _tooltip : $"{title} - {update}{_tooltip[title.Length..]}");
     }
 }

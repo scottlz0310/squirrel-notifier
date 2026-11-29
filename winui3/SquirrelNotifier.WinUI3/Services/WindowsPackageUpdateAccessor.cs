@@ -35,10 +35,11 @@ internal sealed class WindowsPackageUpdateAccessor : IPackageUpdateAccessor
 
         try
         {
-            // .appinstaller の URI を指定すると、.appinstaller の関連付けが維持される
-            DeploymentResult deployment = await new PackageManager().AddPackageByUriAsync(
+            // .appinstaller の URI を指定すると、.appinstaller の関連付けが維持される。
+            // この呼び出しはパッケージの取得が終わるまで戻らないため、画面のスレッドでは呼ばない
+            DeploymentResult deployment = await Task.Run(() => new PackageManager().AddPackageByUriAsync(
                 appInstallerUri,
-                new AddPackageOptions { ForceTargetAppShutdown = true });
+                new AddPackageOptions { ForceTargetAppShutdown = true }).AsTask());
             if (!deployment.IsRegistered)
             {
                 throw new InvalidOperationException(

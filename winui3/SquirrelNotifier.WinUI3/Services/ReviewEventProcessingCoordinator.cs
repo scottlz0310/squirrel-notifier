@@ -18,6 +18,8 @@ internal sealed class ReviewEventProcessingCoordinator
     private readonly Func<ReviewEvent, Task<ReviewStartResult>> _tryStartAutomaticallyAsync;
     private readonly ReviewCycleCoordinator? _reviewCycleCoordinator;
     private readonly Func<ReviewEvent, bool> _isWaitingForCiSettle;
+    private readonly Func<ReviewEvent, int> _getReviewerStartGeneration;
+    private readonly List<(ReviewEvent Event, int StartGeneration)> _processing = [];
     private bool _isProcessingPending;
     private bool _isReprocessRequested;
 
@@ -28,7 +30,8 @@ internal sealed class ReviewEventProcessingCoordinator
         LoggingService loggingService,
         Func<ReviewEvent, Task<ReviewStartResult>> tryStartAutomaticallyAsync,
         ReviewCycleCoordinator? reviewCycleCoordinator = null,
-        Func<ReviewEvent, bool>? isWaitingForCiSettle = null)
+        Func<ReviewEvent, bool>? isWaitingForCiSettle = null,
+        Func<ReviewEvent, int>? getReviewerStartGeneration = null)
     {
         _collectionCoordinator = collectionCoordinator ?? throw new ArgumentNullException(nameof(collectionCoordinator));
         _cleanupCoordinator = cleanupCoordinator ?? throw new ArgumentNullException(nameof(cleanupCoordinator));
@@ -37,6 +40,21 @@ internal sealed class ReviewEventProcessingCoordinator
         _tryStartAutomaticallyAsync = tryStartAutomaticallyAsync ?? throw new ArgumentNullException(nameof(tryStartAutomaticallyAsync));
         _reviewCycleCoordinator = reviewCycleCoordinator;
         _isWaitingForCiSettle = isWaitingForCiSettle ?? (_ => false);
+        _getReviewerStartGeneration = getReviewerStartGeneration ?? (_ => 0);
+    }
+
+    /// <summary>
+    /// <see cref="ProcessAsync"/> の途中のイベントを受信順に返す。この間のイベントは、まだ保留にも起動にも
+    /// 至っていないため、更新の再起動で引き継ぐ対象になる（#569）。受信後に同じ PR の reviewer を起動した
+    /// イベントは含めない。起動の回数は再起動で失われ、引き継ぐと同じ PR を再び起動するため.
+    /// </summary>
+    /// <returns>処理中のイベント.</returns>
+    public IReadOnlyList<ReviewEvent> ProcessingSnapshot()
+    {
+        IEnumerable<ReviewEvent> unhandled = _processing
+            .Where(entry => _getReviewerStartGeneration(entry.Event) == entry.StartGeneration)
+            .Select(entry => entry.Event);
+        return [.. unhandled];
     }
 
     /// <summary>
@@ -48,6 +66,21 @@ internal sealed class ReviewEventProcessingCoordinator
     {
         ArgumentNullException.ThrowIfNull(reviewEvent);
 
+        int startGeneration = _getReviewerStartGeneration(reviewEvent);
+        (ReviewEvent, int) entry = (reviewEvent, startGeneration);
+        _processing.Add(entry);
+        try
+        {
+            return await ProcessCoreAsync(reviewEvent, startGeneration);
+        }
+        finally
+        {
+            _processing.Remove(entry);
+        }
+    }
+
+    private async Task<ReviewEventProcessingResult> ProcessCoreAsync(ReviewEvent reviewEvent, int startGeneration)
+    {
         ReviewEvent? evictedEvent = _collectionCoordinator.Add(reviewEvent);
         _cleanupCoordinator.Track(reviewEvent);
         if (evictedEvent != null)
@@ -63,6 +96,14 @@ internal sealed class ReviewEventProcessingCoordinator
         if (_reviewCycleCoordinator is not null)
         {
             await _reviewCycleCoordinator.ObserveEventAsync(reviewEvent);
+        }
+
+        // 照会と記録を待つ間に同じ PR が起動された場合は、自動起動へ進まない。進むと、起動中なら保留に入り、
+        // 終了していればそのまま、同じ PR を再び起動する
+        if (_getReviewerStartGeneration(reviewEvent) != startGeneration)
+        {
+            await LogSupersededAsync(reviewEvent);
+            return new ReviewEventProcessingResult(ReviewStartResult.Skipped(ReviewStartStatus.SkippedSuperseded));
         }
 
         ReviewStartResult startResult = await _tryStartAutomaticallyAsync(reviewEvent);
@@ -109,6 +150,10 @@ internal sealed class ReviewEventProcessingCoordinator
         }
     }
 
+    private Task LogSupersededAsync(ReviewEvent reviewEvent)
+        => _loggingService.WriteAsync(
+            $"[Auto] {reviewEvent.PrCaption}: 同じ PR のレビューが起動されたため、自動起動を取りやめます。");
+
     private async Task<PendingReviewStartResult?> StartFirstPendingAsync()
     {
         foreach (ReviewEvent pendingEvent in _pendingQueue.Snapshot())
@@ -132,6 +177,7 @@ internal sealed class ReviewEventProcessingCoordinator
             //   巡回予算（初期5回＋毎時25回補充）を使い切るため省く
             // - 毎回残すと Recent activity が埋まるため、再評価の行も残さない。待機の開始・head の移動・終了は判定の側が残す
             bool isWaitingForCiSettle = _isWaitingForCiSettle(pendingEvent);
+            int startGeneration = _getReviewerStartGeneration(pendingEvent);
             if (!isWaitingForCiSettle)
             {
                 if (!await _cleanupCoordinator.IsActionAllowedAsync(pendingEvent, CancellationToken.None))
@@ -142,6 +188,13 @@ internal sealed class ReviewEventProcessingCoordinator
 
                 await _loggingService.WriteAsync(
                     $"[Auto] 保留していた {pendingEvent.PrCaption} の自動起動を再評価します（reason: {pendingEvent.Reason}）。");
+            }
+
+            // 待つ間の起動は、このイベントを保留から外している。評価すると保留へ戻る
+            if (_getReviewerStartGeneration(pendingEvent) != startGeneration)
+            {
+                await LogSupersededAsync(pendingEvent);
+                continue;
             }
 
             ReviewStartResult startResult = await _tryStartAutomaticallyAsync(pendingEvent);
