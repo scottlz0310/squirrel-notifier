@@ -8,12 +8,9 @@ namespace SquirrelNotifier.WinUI3.Helpers;
 
 internal static class DockerPortParser
 {
-    // squirrel-notifier が購読する mcp-gateway の既定 route パス
-    internal const string DefaultMcpRoute = "/mcp/thread-owl";
-
     private static readonly Regex _portMappingRegex = new(@":(\d+)->\d+/tcp", RegexOptions.Compiled);
 
-    // docker ps のポートマッピングから route を含まない base URL（http://localhost:PORT）の一覧を返す。
+    // docker ps のポートマッピングから route を含まない base URL（http://<GatewayDefaults.Host>:PORT）の一覧を返す。
     // route は呼び出し側で CombineRoute を用いて付与する。
     internal static IReadOnlyList<string> ParseGatewayBaseUrls(string dockerPsOutput)
     {
@@ -23,7 +20,7 @@ internal static class DockerPortParser
             Match match = _portMappingRegex.Match(line);
             if (match.Success)
             {
-                candidates.Add($"http://localhost:{match.Groups[1].Value}");
+                candidates.Add($"http://{GatewayDefaults.Host}:{match.Groups[1].Value}");
             }
         }
 
@@ -51,7 +48,7 @@ internal static class DockerPortParser
     }
 
     // docker ps のポートマッピングから route を付与した Gateway URL の一覧を返す。
-    internal static IReadOnlyList<string> ParseGatewayUrls(string dockerPsOutput, string mcpRoute = DefaultMcpRoute)
+    internal static IReadOnlyList<string> ParseGatewayUrls(string dockerPsOutput, string mcpRoute = GatewayDefaults.McpRoute)
     {
         var result = new List<string>();
         foreach (string baseUrl in ParseGatewayBaseUrls(dockerPsOutput))

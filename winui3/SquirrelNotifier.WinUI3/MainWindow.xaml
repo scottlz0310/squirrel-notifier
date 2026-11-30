@@ -5,6 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    xmlns:helpers="using:SquirrelNotifier.WinUI3.Helpers"
     xmlns:models="using:SquirrelNotifier.WinUI3.Models"
     xmlns:vm="using:SquirrelNotifier.WinUI3.ViewModels"
     xmlns:tb="using:H.NotifyIcon"
@@ -148,7 +149,7 @@
                                 <TextBox Grid.Column="1" x:Name="GatewayUrlBox"
                                          AutomationProperties.AutomationId="GatewayUrlBox"
                                          TextChanged="OnSettingChanged"
-                                         PlaceholderText="http://localhost:8080/mcp/thread-owl"/>
+                                         PlaceholderText="{x:Bind helpers:GatewayDefaults.Url}"/>
                                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
                                             HorizontalAlignment="Right" Spacing="4">
                                     <Button Content="コンテナから自動設定" Click="OnAutoDetectGatewayUrlClick"/>

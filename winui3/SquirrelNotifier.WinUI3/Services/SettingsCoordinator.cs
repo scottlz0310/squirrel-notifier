@@ -225,7 +225,7 @@ internal sealed class SettingsCoordinator
         }
 
         GatewayUrlSelectionResult selection = await selectGatewayUrlAsync(
-            new GatewayUrlSelectionRequest(detection.BaseUrls, DockerPortParser.DefaultMcpRoute));
+            new GatewayUrlSelectionRequest(detection.BaseUrls, GatewayDefaults.McpRoute));
         if (!selection.IsConfirmed || string.IsNullOrWhiteSpace(selection.SelectedBaseUrl))
         {
             return new SettingsInputPresentation(null, null, null, null);

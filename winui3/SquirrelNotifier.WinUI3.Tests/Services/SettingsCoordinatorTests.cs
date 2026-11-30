@@ -83,7 +83,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         GatewayDetectionResult result = await coordinator.DetectGatewayUrlsAsync(CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
-        result.BaseUrls.Should().ContainSingle().Which.Should().Be("http://localhost:8080");
+        result.BaseUrls.Should().ContainSingle().Which.Should().Be("http://127.0.0.1:8080");
         actualStartInfo!.FileName.Should().Be("docker");
         actualStartInfo.ArgumentList.Should().Equal(
             "ps",
@@ -158,14 +158,14 @@ public sealed class SettingsCoordinatorTests : IDisposable
                 actualRequest = request;
                 return Task.FromResult(new GatewayUrlSelectionResult(
                     IsConfirmed: true,
-                    SelectedBaseUrl: "http://localhost:8080",
+                    SelectedBaseUrl: "http://127.0.0.1:8080",
                     Route: "mcp/custom"));
             },
             CancellationToken.None);
 
-        actualRequest!.BaseUrls.Should().Equal("http://localhost:8080");
-        actualRequest.DefaultRoute.Should().Be(DockerPortParser.DefaultMcpRoute);
-        presentation.GatewayUrl.Should().Be("http://localhost:8080/mcp/custom");
+        actualRequest!.BaseUrls.Should().Equal("http://127.0.0.1:8080");
+        actualRequest.DefaultRoute.Should().Be(GatewayDefaults.McpRoute);
+        presentation.GatewayUrl.Should().Be("http://127.0.0.1:8080/mcp/custom");
         presentation.ResourceUrisText.Should().BeNull();
         presentation.HasError.Should().BeFalse();
     }

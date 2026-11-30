@@ -55,7 +55,7 @@ public class SettingsServiceTests : IDisposable
         // pnpmBinDir=null なので pnpm プローブなし → PATH も空 → デフォルト名のまま
         settings.SubscriberCommandPath.Should().Be("resource-bridge-cli");
         settings.SubscriberArguments.Should().BeEmpty();
-        settings.GatewayUrl.Should().Be("http://localhost:3000");
+        settings.GatewayUrl.Should().Be("http://127.0.0.1:8080/mcp/thread-owl");
         settings.ResourceUri.Should().Be("queue://review/queue");
         settings.NotificationTimeoutMs.Should().Be(60000);
         settings.SessionResumeEnabled.Should().BeFalse();

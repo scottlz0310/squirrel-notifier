@@ -11,14 +11,23 @@ namespace SquirrelNotifier.WinUI3.Tests.Helpers;
 public class DockerPortParserTests
 {
     [Theory]
-    [InlineData("0.0.0.0:8080->8080/tcp", "http://localhost:8080/mcp/thread-owl")]
-    [InlineData("0.0.0.0:3000->3000/tcp", "http://localhost:3000/mcp/thread-owl")]
-    [InlineData(":::8080->8080/tcp", "http://localhost:8080/mcp/thread-owl")]
+    [InlineData("0.0.0.0:8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
+    [InlineData("0.0.0.0:3000->3000/tcp", "http://127.0.0.1:3000/mcp/thread-owl")]
+    [InlineData(":::8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
     public void ParseGatewayUrls_SinglePort_ReturnsCorrectUrl(string dockerPsOutput, string expectedUrl)
     {
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayUrls(dockerPsOutput);
 
         result.Should().ContainSingle().Which.Should().Be(expectedUrl);
+    }
+
+    [Fact]
+    public void ParseGatewayUrls_StandardContainer_MatchesTheDefaultGatewayUrl()
+    {
+        IReadOnlyList<string> result = DockerPortParser.ParseGatewayUrls("0.0.0.0:8080->8080/tcp");
+
+        // 既定の構成では、自動設定の結果が設定の既定値と一致する
+        result.Should().ContainSingle().Which.Should().Be(GatewayDefaults.Url);
     }
 
     [Fact]
@@ -29,8 +38,8 @@ public class DockerPortParserTests
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayUrls(dockerPsOutput);
 
         result.Should().HaveCount(2);
-        result.Should().Contain("http://localhost:8080/mcp/thread-owl");
-        result.Should().Contain("http://localhost:8081/mcp/thread-owl");
+        result.Should().Contain("http://127.0.0.1:8080/mcp/thread-owl");
+        result.Should().Contain("http://127.0.0.1:8081/mcp/thread-owl");
     }
 
     [Theory]
@@ -48,7 +57,7 @@ public class DockerPortParserTests
     [Fact]
     public void ParseGatewayUrls_DefaultRoute_IsThreadOwlMcpRoute()
     {
-        DockerPortParser.DefaultMcpRoute.Should().Be("/mcp/thread-owl");
+        GatewayDefaults.McpRoute.Should().Be("/mcp/thread-owl");
     }
 
     [Fact]
@@ -58,12 +67,12 @@ public class DockerPortParserTests
 
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayUrls(dockerPsOutput, "/mcp/custom-service");
 
-        result.Should().ContainSingle().Which.Should().Be("http://localhost:8080/mcp/custom-service");
+        result.Should().ContainSingle().Which.Should().Be("http://127.0.0.1:8080/mcp/custom-service");
     }
 
     [Theory]
-    [InlineData("0.0.0.0:8080->8080/tcp", "http://localhost:8080")]
-    [InlineData(":::3000->3000/tcp", "http://localhost:3000")]
+    [InlineData("0.0.0.0:8080->8080/tcp", "http://127.0.0.1:8080")]
+    [InlineData(":::3000->3000/tcp", "http://127.0.0.1:3000")]
     public void ParseGatewayBaseUrls_SinglePort_ReturnsBaseWithoutRoute(string dockerPsOutput, string expected)
     {
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayBaseUrls(dockerPsOutput);
@@ -79,8 +88,8 @@ public class DockerPortParserTests
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayBaseUrls(dockerPsOutput);
 
         result.Should().HaveCount(2);
-        result.Should().Contain("http://localhost:8080");
-        result.Should().Contain("http://localhost:8081");
+        result.Should().Contain("http://127.0.0.1:8080");
+        result.Should().Contain("http://127.0.0.1:8081");
     }
 
     [Theory]
