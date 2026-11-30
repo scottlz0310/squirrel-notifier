@@ -247,16 +247,15 @@ internal sealed partial class AgentExecutionWindow : Window
 
     private void SyncAutoPauseInfoBar()
     {
-        AutoPausedLimit? paused = _autoPauseGate.PausedLimits
-            .FirstOrDefault(limit => limit.AgentId == _rateLimitSessionMonitor.ActiveAgentId);
-        if (paused is null)
+        string? message = AutoPauseInfoBarFormatter.BuildAgentPausedMessage(
+            _autoPauseGate.PausedLimits,
+            _rateLimitSessionMonitor.ActiveAgentId);
+        if (message is not null)
         {
-            AutoPauseInfoBar.IsOpen = false;
-            return;
+            AutoPauseInfoBar.Message = message;
         }
 
-        AutoPauseInfoBar.Message = $"{paused.BuildReasonText()}。fresh なレートリミット情報で使用率 95% 未満を確認すると自動解除されます。";
-        AutoPauseInfoBar.IsOpen = true;
+        AutoPauseInfoBar.IsOpen = message is not null;
     }
 
     private void ShowTerminalState()

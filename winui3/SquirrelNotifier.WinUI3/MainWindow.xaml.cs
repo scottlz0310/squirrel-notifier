@@ -1251,9 +1251,7 @@ internal sealed partial class MainWindow : Window
         ContentDialog dialog = new ContentDialog
         {
             Title = "レートリミット Auto-Pause 中",
-            Content = $"{pausedLimit.BuildReasonText()}\n\n"
-                + "新規エージェント起動を停止しています。fresh なレートリミット情報で使用率 95% 未満を確認すると自動解除されます。\n"
-                + "「今回だけ起動を強行」を選ぶと Paused 状態を維持したままこの 1 回のみ起動します。",
+            Content = AutoPauseInfoBarFormatter.BuildOverrideConfirmationMessage(pausedLimit),
             SecondaryButtonText = "今回だけ起動を強行",
             CloseButtonText = "キャンセル",
             DefaultButton = ContentDialogButton.Close,

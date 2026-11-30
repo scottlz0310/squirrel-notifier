@@ -9,8 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Auto-Pause の解除条件の文言を、判定と同じ閾値の定義から組み立てるようにした。表示する内容は変わらない（[#588](https://github.com/scottlz0310/squirrel-notifier/issues/588)）。
+
 ### Fixed
 
+- Auto-Pause の対象外を知らせる文言が、copilot をレートリミットを取得できないエージェントと案内していた不具合を修正した。対象外になる条件と、現在のプリセットのコマンド名を表示する（[#592](https://github.com/scottlz0310/squirrel-notifier/issues/592)）。
 - README の古い記述と誤りを直した。機能と設定項目の一覧を現在の画面に合わせ、Gateway URL の例をルートを含む形にし、配布物を除く E2E のコマンドが配布物 E2E まで実行しないようにした。版やビルド出力先の直書きは、定義元の参照に置き換えた。
 - headless E2E が、実行する PC の Codex 設定の影響で失敗する不具合を修正した。runner が `CODEX_HOME` を専用の空のディレクトリへ差し替える（[#591](https://github.com/scottlz0310/squirrel-notifier/issues/591)）。
 

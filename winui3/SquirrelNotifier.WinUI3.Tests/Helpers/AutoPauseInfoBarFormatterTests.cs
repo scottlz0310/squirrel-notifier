@@ -31,6 +31,52 @@ public sealed class AutoPauseInfoBarFormatterTests
     }
 
     [Theory]
+    [InlineData("claude-code", 96)]
+    [InlineData("codex", 99)]
+    public void BuildAgentPausedMessage_ShouldDescribeOnlyTheGivenAgent(string agentId, double usedPercentage)
+    {
+        AutoPausedLimit[] limits = [CreatePausedLimit("claude-code", 96), CreatePausedLimit("codex", 99)];
+        string reason = CreatePausedLimit(agentId, usedPercentage).BuildReasonText();
+
+        string? message = AutoPauseInfoBarFormatter.BuildAgentPausedMessage(limits, agentId);
+
+        message.Should().Be($"{reason}。fresh なレートリミット情報で使用率 95% 未満を確認すると自動解除されます。");
+    }
+
+    [Theory]
+    [InlineData("agy")]
+    [InlineData(null)]
+    public void BuildAgentPausedMessage_ShouldReturnNull_WhenTheAgentIsNotPaused(string? agentId)
+    {
+        AutoPauseInfoBarFormatter.BuildAgentPausedMessage([CreatePausedLimit("codex", 99)], agentId)
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void BuildOverrideConfirmationMessage_ShouldExplainReasonReleaseAndOverride()
+    {
+        AutoPausedLimit limit = CreatePausedLimit("codex", 99);
+
+        string message = AutoPauseInfoBarFormatter.BuildOverrideConfirmationMessage(limit);
+
+        message.Should().Be(
+            $"{limit.BuildReasonText()}\n\n"
+            + "新規エージェント起動を停止しています。fresh なレートリミット情報で使用率 95% 未満を確認すると自動解除されます。\n"
+            + "「今回だけ起動を強行」を選ぶと Paused 状態を維持したままこの 1 回のみ起動します。");
+    }
+
+    [Fact]
+    public void BuildNotApplicableMessage_ShouldExplainTheCustomCommandMismatchWithEveryPreset()
+    {
+        string? message = AutoPauseInfoBarFormatter.BuildNotApplicableMessage(null, "codex");
+
+        message.Should().Be(
+            "reviewer ランチャーは Auto-Pause の対象外です。"
+            + "レートリミットが危険水域でも新規起動は停止されません。"
+            + "「カスタム」設定のコマンドが、プリセットのコマンド名（claude / codex / agy / copilot）と一致しないためです。");
+    }
+
+    [Theory]
     [InlineData("claude-code", "agy", null)]
     [InlineData(null, "agy", "reviewer")]
     [InlineData("claude-code", null, "reviewed")]
