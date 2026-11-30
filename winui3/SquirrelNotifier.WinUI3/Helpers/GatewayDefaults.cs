@@ -13,6 +13,9 @@ internal static class GatewayDefaults
     // 遅れるため、IPv4 のループバックアドレスを指定する
     public const string Host = "127.0.0.1";
 
+    /// <summary>IPv6 だけで公開された gateway へ接続する場合のホスト.</summary>
+    public const string Ipv6Host = "[::1]";
+
     /// <summary>購読する MCP の route パス.</summary>
     public const string McpRoute = "/mcp/thread-owl";
 

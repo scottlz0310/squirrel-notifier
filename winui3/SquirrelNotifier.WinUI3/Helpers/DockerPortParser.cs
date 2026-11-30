@@ -8,20 +8,32 @@ namespace SquirrelNotifier.WinUI3.Helpers;
 
 internal static class DockerPortParser
 {
-    private static readonly Regex _portMappingRegex = new(@":(\d+)->\d+/tcp", RegexOptions.Compiled);
+    // address は公開先の待受アドレス。IPv6 はコロンを含むため、ポート番号の直前のコロンまでを取る
+    private static readonly Regex _portMappingRegex = new(
+        @"(?<address>[^\s,]*):(?<port>\d+)->\d+/tcp",
+        RegexOptions.Compiled);
 
-    // docker ps のポートマッピングから route を含まない base URL（http://<GatewayDefaults.Host>:PORT）の一覧を返す。
+    // docker ps のポートマッピングから route を含まない base URL（http://<ループバックアドレス>:PORT）の一覧を返す。
     // route は呼び出し側で CombineRoute を用いて付与する。
     internal static IReadOnlyList<string> ParseGatewayBaseUrls(string dockerPsOutput)
     {
         var candidates = new List<string>();
         foreach (string line in dockerPsOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            Match match = _portMappingRegex.Match(line);
-            if (match.Success)
+            MatchCollection mappings = _portMappingRegex.Matches(line);
+            if (mappings.Count == 0)
             {
-                candidates.Add($"http://{GatewayDefaults.Host}:{match.Groups[1].Value}");
+                continue;
             }
+
+            // 候補はコンテナごとに 1 件（先頭の公開ポート）。そのポートが IPv4 でも公開されていれば
+            // IPv4 を使い、IPv6 だけの場合は IPv4 では接続できないため IPv6 を使う
+            string port = mappings[0].Groups["port"].Value;
+            bool publishedOnIpv4 = mappings.Any(mapping =>
+                mapping.Groups["port"].Value == port
+                && !mapping.Groups["address"].Value.Contains(':', StringComparison.Ordinal));
+            string host = publishedOnIpv4 ? GatewayDefaults.Host : GatewayDefaults.Ipv6Host;
+            candidates.Add($"http://{host}:{port}");
         }
 
         return candidates;

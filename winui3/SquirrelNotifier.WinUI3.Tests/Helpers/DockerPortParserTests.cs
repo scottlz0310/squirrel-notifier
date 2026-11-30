@@ -13,7 +13,15 @@ public class DockerPortParserTests
     [Theory]
     [InlineData("0.0.0.0:8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
     [InlineData("0.0.0.0:3000->3000/tcp", "http://127.0.0.1:3000/mcp/thread-owl")]
-    [InlineData(":::8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
+    [InlineData("127.0.0.1:8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
+    [InlineData("0.0.0.0:8080->8080/tcp, :::8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
+    [InlineData("[::]:8080->8080/tcp, 0.0.0.0:8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
+    [InlineData(":::8080->8080/tcp", "http://[::1]:8080/mcp/thread-owl")]
+    [InlineData("[::]:8080->8080/tcp", "http://[::1]:8080/mcp/thread-owl")]
+    [InlineData("::1:8080->8080/tcp", "http://[::1]:8080/mcp/thread-owl")]
+    [InlineData("[::1]:8080->8080/tcp", "http://[::1]:8080/mcp/thread-owl")]
+    [InlineData("0.0.0.0:9000->9000/tcp, :::8080->8080/tcp", "http://127.0.0.1:9000/mcp/thread-owl")]
+    [InlineData(":::8080->8080/tcp, 0.0.0.0:9000->9000/tcp", "http://[::1]:8080/mcp/thread-owl")]
     public void ParseGatewayUrls_SinglePort_ReturnsCorrectUrl(string dockerPsOutput, string expectedUrl)
     {
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayUrls(dockerPsOutput);
@@ -72,7 +80,7 @@ public class DockerPortParserTests
 
     [Theory]
     [InlineData("0.0.0.0:8080->8080/tcp", "http://127.0.0.1:8080")]
-    [InlineData(":::3000->3000/tcp", "http://127.0.0.1:3000")]
+    [InlineData(":::3000->3000/tcp", "http://[::1]:3000")]
     public void ParseGatewayBaseUrls_SinglePort_ReturnsBaseWithoutRoute(string dockerPsOutput, string expected)
     {
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayBaseUrls(dockerPsOutput);
