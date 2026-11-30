@@ -26,17 +26,36 @@ internal static class DockerPortParser
                 continue;
             }
 
-            // 候補はコンテナごとに 1 件（先頭の公開ポート）。そのポートが IPv4 でも公開されていれば
-            // IPv4 を使い、IPv6 だけの場合は IPv4 では接続できないため IPv6 を使う
+            // 候補はコンテナごとに 1 件（先頭の公開ポート）
             string port = mappings[0].Groups["port"].Value;
-            bool publishedOnIpv4 = mappings.Any(mapping =>
-                mapping.Groups["port"].Value == port
-                && !mapping.Groups["address"].Value.Contains(':', StringComparison.Ordinal));
-            string host = publishedOnIpv4 ? GatewayDefaults.Host : GatewayDefaults.Ipv6Host;
+            string host = SelectReachableHost(mappings
+                .Where(mapping => mapping.Groups["port"].Value == port)
+                .Select(mapping => mapping.Groups["address"].Value)
+                .ToList());
             candidates.Add($"http://{host}:{port}");
         }
 
         return candidates;
+    }
+
+    // 公開先の待受アドレスから、この PC で実際に到達できるホストを選ぶ。ループバックで届く
+    // 割り当てがあればそれを使い（IPv4 を優先）、無ければ公開先のアドレスそのものを使う
+    private static string SelectReachableHost(List<string> addresses)
+    {
+        if (addresses.Any(address => address is "" or "0.0.0.0" or GatewayDefaults.Host))
+        {
+            return GatewayDefaults.Host;
+        }
+
+        if (addresses.Any(address => address is "::" or "[::]" or "::1" or GatewayDefaults.Ipv6Host))
+        {
+            return GatewayDefaults.Ipv6Host;
+        }
+
+        string published = addresses[0];
+        bool needsBrackets = published.Contains(':', StringComparison.Ordinal)
+            && !published.StartsWith('[', StringComparison.Ordinal);
+        return needsBrackets ? $"[{published}]" : published;
     }
 
     // base URL に MCP route パスを正規化して結合する。
