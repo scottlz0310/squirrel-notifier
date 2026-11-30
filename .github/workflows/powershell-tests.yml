@@ -2,6 +2,8 @@ name: PowerShell Tests
 
 # scripts/ 配下の Pester テスト。
 # - extract-release-notes.ps1: 公開 release 本文を生成する主要経路のため、版系列境界・前版選択を固定する。
+#   本文の雛形（RELEASE_TEMPLATE.md）は、版の直書きと、csproj の OS の最低版・画面の項目名との一致も
+#   確認するため、それらの変更でも実行する（#593）。
 # - Assert-CiChecksPassed.ps1: release の publish 前ゲート。必須ジョブの成否判定・再実行・他 App の除外を固定する（#429）。
 # - Assert-ReleaseVersion.ps1 / Assert-ChangelogHasVersion.ps1: reapply-release-notes.yml と changelog-guard.yml の判定。workflow の inline では検証されないため切り出した（#384）。
 # - Build-ReleasePackage.ps1: 外部 CLI の失敗伝播と、MSI・未署名の MSIX・manifest の整合性を固定する（#448）。
@@ -21,12 +23,18 @@ on:
       - 'scripts/**'
       - 'winui3/SquirrelNotifier.Msix/**'
       - 'tests/e2e/scripts/Invoke-MsixE2E.ps1'
+      - '.github/RELEASE_TEMPLATE.md'
+      - 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj'
+      - 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml'
       - '.github/workflows/powershell-tests.yml'
   pull_request:
     paths:
       - 'scripts/**'
       - 'winui3/SquirrelNotifier.Msix/**'
       - 'tests/e2e/scripts/Invoke-MsixE2E.ps1'
+      - '.github/RELEASE_TEMPLATE.md'
+      - 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj'
+      - 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml'
       - '.github/workflows/powershell-tests.yml'
   workflow_dispatch:
 

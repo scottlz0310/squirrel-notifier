@@ -136,3 +136,32 @@ Describe 'extract-release-notes' {
         $r.Contains('SquirrelNotifier-signing.cer') | Should -Be $Included
     }
 }
+
+Describe 'RELEASE_TEMPLATE.md' {
+    BeforeAll {
+        $root = Join-Path $PSScriptRoot '..'
+        $script:Template = Get-Content -LiteralPath (Join-Path $root '.github/RELEASE_TEMPLATE.md') -Raw
+        $script:Project = [xml](Get-Content -LiteralPath (Join-Path $root 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj') -Raw)
+        $script:MainWindow = Get-Content -LiteralPath (Join-Path $root 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml') -Raw
+    }
+
+    It '手で更新が必要な版を直書きしない: <Case>' -ForEach @(
+        @{ Case = '.NET の版'; Pattern = '\.NET \d' }
+        @{ Case = '外部ツールの最低版'; Pattern = 'v\d+\.\d+\.\d+\s*以降' }
+        @{ Case = 'Node.js の版'; Pattern = 'Node\S*\s*>=\s*\d' }
+    ) {
+        $script:Template | Should -Not -Match $Pattern
+    }
+
+    It 'OS の最低版が csproj の SupportedOSPlatformVersion と一致する' {
+        $declared = [version]([string]$script:Project.Project.PropertyGroup.SupportedOSPlatformVersion).Trim()
+
+        $script:Template.Contains("($($declared.ToString(3))) 以降") | Should -BeTrue
+    }
+
+    It '設定項目の名前が画面と一致する' {
+        $script:MainWindow.Contains('Text="Command Path:"') | Should -BeTrue
+        $script:Template.Contains('「Command Path」') | Should -BeTrue
+        $script:Template.Contains('Subscriber Command Path') | Should -BeFalse
+    }
+}

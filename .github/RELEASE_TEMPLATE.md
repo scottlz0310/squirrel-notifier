@@ -35,8 +35,8 @@ MSI 版と MSIX 版は併用できません。MSI 版を使っている場合は
 | 項目 | 内容 |
 |------|------|
 | OS | Windows 11 24H2 (10.0.26100) 以降 |
-| ランタイム | .NET 11（self-contained のためインストール不要） |
-| 外部ツール | `resource-bridge-cli` v0.7.0以降、Node >=26.10.0（MCP 購読機能を使用する場合） |
+| ランタイム | .NET（self-contained のためインストール不要） |
+| 外部ツール | `resource-bridge-cli` と Node.js（MCP 購読機能を使用する場合）。必要な Node.js の版は、[npm のパッケージ](https://www.npmjs.com/package/resource-bridge-cli)の指定に従います |
 
 > **注意:** `resource-bridge-cli` は本アプリには同梱されていません。
-> MCP 購読機能を使用する場合は別途インストールし、設定画面の「Subscriber Command Path」に実行ファイルのパスを指定してください。
+> MCP 購読機能を使用する場合は別途インストールし、設定画面の「Command Path」にコマンド名またはフルパスを指定してください。

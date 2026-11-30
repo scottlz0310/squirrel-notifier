@@ -669,6 +669,19 @@ public class McpSubscriptionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PreflightCheck_ShouldNameTheSettingAsShownOnScreen_WhenThereIsNoOutput()
+    {
+        var mockRunner = new Mock<IProcessRunner>();
+        mockRunner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Returns(CreateMockProcess(1, string.Empty, string.Empty));
+        var service = new McpSubscriptionService(_settingsService, _notificationService, _loggingService, mockRunner.Object);
+
+        bool result = await service.PreflightCheckAsync(CancellationToken.None);
+
+        result.Should().BeFalse();
+        service.LastError.Should().Contain("Command Path 設定").And.NotContain("Subscriber Command Path");
+    }
+
+    [Fact]
     public async Task PreflightCheck_ShouldMaskSecretsInLastError()
     {
         // Arrange
