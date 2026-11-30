@@ -187,6 +187,14 @@ internal sealed class SettingsCoordinator
             }
 
             IReadOnlyList<string> baseUrls = DockerPortParser.ParseGatewayBaseUrls(output);
+            if (baseUrls.Count == 0 && DockerPortParser.HasPublishedPorts(output))
+            {
+                return new GatewayDetectionResult(
+                    [],
+                    "自動設定できる接続先がありません",
+                    "mcp-gateway のポートは、この PC のループバック以外のアドレスにだけ公開されています。認証トークンを平文で送らないため、自動設定の対象外です。Gateway URL に HTTPS の接続先を入力してください。");
+            }
+
             if (baseUrls.Count == 0)
             {
                 return new GatewayDetectionResult(
@@ -225,7 +233,7 @@ internal sealed class SettingsCoordinator
         }
 
         GatewayUrlSelectionResult selection = await selectGatewayUrlAsync(
-            new GatewayUrlSelectionRequest(detection.BaseUrls, DockerPortParser.DefaultMcpRoute));
+            new GatewayUrlSelectionRequest(detection.BaseUrls, GatewayDefaults.McpRoute));
         if (!selection.IsConfirmed || string.IsNullOrWhiteSpace(selection.SelectedBaseUrl))
         {
             return new SettingsInputPresentation(null, null, null, null);

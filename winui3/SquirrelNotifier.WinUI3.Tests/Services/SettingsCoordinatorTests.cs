@@ -83,7 +83,7 @@ public sealed class SettingsCoordinatorTests : IDisposable
         GatewayDetectionResult result = await coordinator.DetectGatewayUrlsAsync(CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
-        result.BaseUrls.Should().ContainSingle().Which.Should().Be("http://localhost:8080");
+        result.BaseUrls.Should().ContainSingle().Which.Should().Be("http://127.0.0.1:8080");
         actualStartInfo!.FileName.Should().Be("docker");
         actualStartInfo.ArgumentList.Should().Equal(
             "ps",
@@ -123,6 +123,21 @@ public sealed class SettingsCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task DetectGatewayUrlsAsync_ShouldAskForHttpsEndpoint_WhenPortsAreOnlyPublishedBeyondLoopback()
+    {
+        Mock<IProcessInstance> process = CreateProcess("192.168.1.10:8080->8080/tcp", string.Empty, 0);
+        var runner = new Mock<IProcessRunner>();
+        runner.Setup(value => value.Start(It.IsAny<ProcessStartInfo>())).Returns(process.Object);
+        SettingsCoordinator coordinator = new(_settingsService, runner.Object);
+
+        GatewayDetectionResult result = await coordinator.DetectGatewayUrlsAsync(CancellationToken.None);
+
+        result.BaseUrls.Should().BeEmpty();
+        result.ErrorTitle.Should().Be("自動設定できる接続先がありません");
+        result.ErrorMessage.Should().Contain("HTTPS");
+    }
+
+    [Fact]
     public async Task DetectGatewayUrlsAsync_ShouldReturnDockerMissingError_WhenProcessCannotStart()
     {
         var runner = new Mock<IProcessRunner>();
@@ -158,14 +173,14 @@ public sealed class SettingsCoordinatorTests : IDisposable
                 actualRequest = request;
                 return Task.FromResult(new GatewayUrlSelectionResult(
                     IsConfirmed: true,
-                    SelectedBaseUrl: "http://localhost:8080",
+                    SelectedBaseUrl: "http://127.0.0.1:8080",
                     Route: "mcp/custom"));
             },
             CancellationToken.None);
 
-        actualRequest!.BaseUrls.Should().Equal("http://localhost:8080");
-        actualRequest.DefaultRoute.Should().Be(DockerPortParser.DefaultMcpRoute);
-        presentation.GatewayUrl.Should().Be("http://localhost:8080/mcp/custom");
+        actualRequest!.BaseUrls.Should().Equal("http://127.0.0.1:8080");
+        actualRequest.DefaultRoute.Should().Be(GatewayDefaults.McpRoute);
+        presentation.GatewayUrl.Should().Be("http://127.0.0.1:8080/mcp/custom");
         presentation.ResourceUrisText.Should().BeNull();
         presentation.HasError.Should().BeFalse();
     }

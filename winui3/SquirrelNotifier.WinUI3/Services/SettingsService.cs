@@ -644,7 +644,7 @@ internal sealed class AppSettings
 
     public string RunnerEscalationUrl { get; set; } = string.Empty;
 
-    public string GatewayUrl { get; set; } = "http://localhost:3000";
+    public string GatewayUrl { get; set; } = GatewayDefaults.Url;
 
     // 旧フィールド（後方互換; 新設定は ResourceUris を使用）
     public string ResourceUri { get; set; } = "queue://review/queue";
