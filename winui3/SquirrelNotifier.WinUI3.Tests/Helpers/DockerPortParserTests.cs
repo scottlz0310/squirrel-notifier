@@ -27,14 +27,34 @@ public class DockerPortParserTests
     [InlineData("192.168.1.10:8080->8080/tcp, :::8080->8080/tcp", "http://[::1]:8080/mcp/thread-owl")]
     [InlineData("127.0.0.2:8080->8080/tcp, 127.0.0.1:8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
     [InlineData("127.0.0.2:8080->8080/tcp", "http://127.0.0.2:8080/mcp/thread-owl")]
-    [InlineData("192.168.1.10:8080->8080/tcp", "http://192.168.1.10:8080/mcp/thread-owl")]
-    [InlineData("[fd00::5]:8080->8080/tcp", "http://[fd00::5]:8080/mcp/thread-owl")]
-    [InlineData("fd00::5:8080->8080/tcp", "http://[fd00::5]:8080/mcp/thread-owl")]
+    [InlineData("192.168.1.10:9000->9000/tcp, 127.0.0.1:8080->8080/tcp", "http://127.0.0.1:8080/mcp/thread-owl")]
     public void ParseGatewayUrls_SinglePort_ReturnsCorrectUrl(string dockerPsOutput, string expectedUrl)
     {
         IReadOnlyList<string> result = DockerPortParser.ParseGatewayUrls(dockerPsOutput);
 
         result.Should().ContainSingle().Which.Should().Be(expectedUrl);
+    }
+
+    // ループバック以外への http の候補は、認証トークンが平文でネットワークを流れる経路になる
+    [Theory]
+    [InlineData("192.168.1.10:8080->8080/tcp")]
+    [InlineData("10.0.0.5:8080->8080/tcp")]
+    [InlineData("[fd00::5]:8080->8080/tcp")]
+    [InlineData("fd00::5:8080->8080/tcp")]
+    [InlineData("192.168.1.10:8080->8080/tcp, [fd00::5]:8080->8080/tcp")]
+    [InlineData("gateway.example:8080->8080/tcp")]
+    public void ParseGatewayUrls_NonLoopbackOnly_ReturnsNoCandidate(string dockerPsOutput)
+    {
+        DockerPortParser.ParseGatewayUrls(dockerPsOutput).Should().BeEmpty();
+        DockerPortParser.HasPublishedPorts(dockerPsOutput).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("8080/tcp")]
+    public void HasPublishedPorts_ShouldBeFalse_WhenNothingIsPublished(string dockerPsOutput)
+    {
+        DockerPortParser.HasPublishedPorts(dockerPsOutput).Should().BeFalse();
     }
 
     [Fact]

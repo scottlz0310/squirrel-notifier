@@ -2,6 +2,8 @@
 // Copyright (c) PlaceholderCompany. All rights reserved.
 // </copyright>
 
+using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 
 namespace SquirrelNotifier.WinUI3.Helpers;
@@ -20,27 +22,28 @@ internal static class DockerPortParser
         var candidates = new List<string>();
         foreach (string line in dockerPsOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            MatchCollection mappings = _portMappingRegex.Matches(line);
-            if (mappings.Count == 0)
+            // 候補はコンテナごとに 1 件（ループバックで届く最初の公開ポート）
+            foreach (IGrouping<string, Match> port in _portMappingRegex.Matches(line)
+                .GroupBy(mapping => mapping.Groups["port"].Value))
             {
-                continue;
+                string? host = SelectLoopbackHost(port.Select(mapping => mapping.Groups["address"].Value).ToList());
+                if (host is not null)
+                {
+                    candidates.Add($"http://{host}:{port.Key}");
+                    break;
+                }
             }
-
-            // 候補はコンテナごとに 1 件（先頭の公開ポート）
-            string port = mappings[0].Groups["port"].Value;
-            string host = SelectReachableHost(mappings
-                .Where(mapping => mapping.Groups["port"].Value == port)
-                .Select(mapping => mapping.Groups["address"].Value)
-                .ToList());
-            candidates.Add($"http://{host}:{port}");
         }
 
         return candidates;
     }
 
-    // 公開先の待受アドレスから、この PC で実際に到達できるホストを選ぶ。ループバックで届く
-    // 割り当てがあればそれを使い（IPv4 を優先）、無ければ公開先のアドレスそのものを使う
-    private static string SelectReachableHost(List<string> addresses)
+    // ループバックで届くかにかかわらず、公開されたポートがあるかを返す
+    internal static bool HasPublishedPorts(string dockerPsOutput) => _portMappingRegex.IsMatch(dockerPsOutput);
+
+    // この PC 内で届くホストを返す（IPv4 を優先）。ループバックで届かない公開先は候補にしない。
+    // 自動設定の URL は http のため、外へ向けると認証トークンが平文でネットワークを流れる
+    private static string? SelectLoopbackHost(List<string> addresses)
     {
         if (addresses.Any(address => address is "" or "0.0.0.0" or GatewayDefaults.Host))
         {
@@ -52,10 +55,10 @@ internal static class DockerPortParser
             return GatewayDefaults.Ipv6Host;
         }
 
-        string published = addresses[0];
-        bool needsBrackets = published.Contains(':', StringComparison.Ordinal)
-            && !published.StartsWith('[', StringComparison.Ordinal);
-        return needsBrackets ? $"[{published}]" : published;
+        // 127.0.0.2 などの、ほかの IPv4 ループバック
+        return addresses.FirstOrDefault(address => IPAddress.TryParse(address, out IPAddress? parsed)
+            && parsed.AddressFamily == AddressFamily.InterNetwork
+            && IPAddress.IsLoopback(parsed));
     }
 
     // base URL に MCP route パスを正規化して結合する。

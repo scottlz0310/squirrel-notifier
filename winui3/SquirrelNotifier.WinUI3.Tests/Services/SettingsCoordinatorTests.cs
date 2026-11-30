@@ -123,6 +123,21 @@ public sealed class SettingsCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task DetectGatewayUrlsAsync_ShouldAskForHttpsEndpoint_WhenPortsAreOnlyPublishedBeyondLoopback()
+    {
+        Mock<IProcessInstance> process = CreateProcess("192.168.1.10:8080->8080/tcp", string.Empty, 0);
+        var runner = new Mock<IProcessRunner>();
+        runner.Setup(value => value.Start(It.IsAny<ProcessStartInfo>())).Returns(process.Object);
+        SettingsCoordinator coordinator = new(_settingsService, runner.Object);
+
+        GatewayDetectionResult result = await coordinator.DetectGatewayUrlsAsync(CancellationToken.None);
+
+        result.BaseUrls.Should().BeEmpty();
+        result.ErrorTitle.Should().Be("自動設定できる接続先がありません");
+        result.ErrorMessage.Should().Contain("HTTPS");
+    }
+
+    [Fact]
     public async Task DetectGatewayUrlsAsync_ShouldReturnDockerMissingError_WhenProcessCannotStart()
     {
         var runner = new Mock<IProcessRunner>();
