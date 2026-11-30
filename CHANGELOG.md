@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - README の古い記述と誤りを直した。機能と設定項目の一覧を現在の画面に合わせ、Gateway URL の例をルートを含む形にし、配布物を除く E2E のコマンドが配布物 E2E まで実行しないようにした。版やビルド出力先の直書きは、定義元の参照に置き換えた。
+- headless E2E が、実行する PC の Codex 設定の影響で失敗する不具合を修正した。runner が `CODEX_HOME` を専用の空のディレクトリへ差し替える（[#591](https://github.com/scottlz0310/squirrel-notifier/issues/591)）。
 
 ## [0.27.1] - 2026-11-29
 

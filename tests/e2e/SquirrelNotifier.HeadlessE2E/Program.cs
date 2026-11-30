@@ -224,6 +224,7 @@ internal static class Program
         private const string _outputFormatVariable = "SQUIRREL_NOTIFIER_E2E_DUMMY_OUTPUT_FORMAT";
         private const string _sessionIdVariable = "SQUIRREL_NOTIFIER_E2E_DUMMY_SESSION_ID";
         private const string _resumeExitCodeVariable = "SQUIRREL_NOTIFIER_E2E_DUMMY_RESUME_EXIT_CODE";
+        private const string _codexHomeVariable = "CODEX_HOME";
 
         private readonly ScenarioManifest _manifest;
         private readonly string _dummyLauncherPath;
@@ -260,6 +261,13 @@ internal static class Program
             SetEnvironmentVariable(_outputFormatVariable, IsParsedOutput ? "codex" : "text");
             SetEnvironmentVariable(_sessionIdVariable, _parsedSessionId);
             SetEnvironmentVariable(_resumeExitCodeVariable, IsFailedResume ? _fixtureExitCode : "0");
+
+            // dummy launcher は codex.exe という名前のため、製品は Codex CLI と見なし、
+            // $CODEX_HOME/config.toml の内容で起動引数を変える（#560）。利用者の設定で合否が
+            // 変わらないよう、空のディレクトリへ差し替える（#591）
+            string codexHomeDirectory = Path.Combine(RunRoot, "codex-home");
+            Directory.CreateDirectory(codexHomeDirectory);
+            SetEnvironmentVariable(_codexHomeVariable, codexHomeDirectory);
 
             if (IsParsedOutput)
             {
