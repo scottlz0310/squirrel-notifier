@@ -2,20 +2,24 @@
 
 <img src="assets/squirrel-notifier.png" width="128" alt="Squirrel Notifier" />
 
-[![CI](https://github.com/YOUR_USERNAME/squirrel-notifier/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/squirrel-notifier/actions/workflows/ci.yml)
+[![CI](https://github.com/scottlz0310/squirrel-notifier/actions/workflows/ci.yml/badge.svg)](https://github.com/scottlz0310/squirrel-notifier/actions/workflows/ci.yml)
 [![Release](https://github.com/scottlz0310/squirrel-notifier/actions/workflows/publish-release.yml/badge.svg)](https://github.com/scottlz0310/squirrel-notifier/actions/workflows/publish-release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![codecov](https://codecov.io/gh/YOUR_USERNAME/squirrel-notifier/branch/main/graph/badge.svg)](https://codecov.io/gh/YOUR_USERNAME/squirrel-notifier)
+[![codecov](https://codecov.io/gh/scottlz0310/squirrel-notifier/branch/main/graph/badge.svg)](https://codecov.io/gh/scottlz0310/squirrel-notifier)
 
-Squirrel Notifierは、mcp-gateway を経由して MCP resource update（レビュー更新イベントなど）を監視し、更新があった場合に通知を行う常駐型軽量アプリケーションです（安定版: 0.1.0）。
+Squirrel Notifierは、mcp-gateway を経由して MCP resource update（レビュー更新イベントなど）を監視し、更新があった場合に通知を行う常駐型軽量アプリケーションです。最新版は[リリースページ](https://github.com/scottlz0310/squirrel-notifier/releases/latest)で公開しています。
 
 ## 機能
 
 - mcp-gateway を経由したレビュー更新イベントの監視（resource-bridge-cliを使用）
 - 更新時のトレイポップアップ通知
+- レビューエージェントの起動（claude / codex / agy / copilot の[プリセット](docs/launcher-agent-presets.md)、または自由に編集したコマンド）と、[レビューの自動開始](docs/review-cycle-automation.md)
+- PR の URL からのレビューの手動登録
+- レートリミットの表示と、危険水域で新規起動を止める [Auto-Pause](docs/auto-pause.md)
+- エージェントの実行状況を表示する[ライブログウィンドウ](docs/live-log-window.md)
+- アプリの更新の確認（`.appinstaller` から導入した MSIX 版は、[アプリ内で適用](docs/msix.md#更新の適用)）
 - ログファイルへの記録
 - システムトレイ常駐
-- コマンドパス、引数、Gateway URL、Resource URI、タイムアウトのカスタマイズ
 
 ## 前提ツール
 
@@ -23,14 +27,14 @@ Squirrel Notifier の購読機能は、以下の外部ツールと連携して�
 
 ### resource-bridge-cli
 
-新CLI v0.7.0（Node >=26.10.0）を使用します。既存の認証キャッシュは旧名の保存先を引き続き使います。保存済みCommand Pathは自動変更しないため、新CLI配布後に利用者が新名またはそのフルパスを指定して切り替えます。
-
 MCP リソースの購読・イベント受信を担う外部 CLI ツールです。Squirrel Notifier には同梱されていないため、**別途インストールが必要**です。
 
 - **リポジトリ**: [scottlz0310/mcp-resource-subscriber](https://github.com/scottlz0310/mcp-resource-subscriber)
-- **インストール**: `pnpm add --global resource-bridge-cli@0.7.0` で追加し、`resource-bridge-cli --version` を確認してください。Node >=26.10.0が必要です。CLIはMCPサーバーとして登録せず、Squirrelが子プロセスとして起動します。
+- **インストール**: `pnpm add --global resource-bridge-cli` で追加し、`resource-bridge-cli --version` を確認してください。必要な Node.js の版は、[npm のパッケージ](https://www.npmjs.com/package/resource-bridge-cli)の指定に従います。一部の機能には新しい版が必要です（例: [回復失敗時の通知](docs/launcher-agent-presets.md#回復失敗時の通知)）。CLI は MCP サーバーとして登録せず、Squirrel Notifier が子プロセスとして起動します。
 
 インストール後、アプリの「Settings」→「Command Path」にコマンド名（PATH に通っていれば `resource-bridge-cli`）またはフルパスを設定してください。
+
+旧名の `mcp-resource-subscriber` から移行する場合、保存済みの Command Path は自動では変わりません。新しいコマンド名かフルパスを設定してください。認証キャッシュは、旧名の保存先を引き続き使います。
 
 ### GitHub CLI（gh）
 
@@ -41,17 +45,17 @@ PR 状態の確認とマージ・クローズ済みレビューイベントの�
 
 MCP リソースイベントを配信するゲートウェイサーバーです。squirrel-notifier と同じ [reviewers forest](https://github.com/scottlz0310) エコシステムを構成する別プロセスとして、別途起動が必要です。
 
-- アプリの「Settings」→「Gateway URL」にエンドポイントを設定してください（例: `http://localhost:3000`）
-- 「Resource URI」には監視対象のリソース URI を設定してください（例: `queue://review/queue`）
+- アプリの「Settings」→「Gateway URL」に、MCP のルートまで含めたエンドポイントを設定してください（例: `http://localhost:8080/mcp/thread-owl`。ホストとポートは構成に合わせます）。アプリの既定値にはルートが含まれていません。「コンテナから自動設定」を使うと、`docker ps` で見つけたポートとルートから組み立てられます
+- 「Resource URIs」には監視対象のリソース URI を 1 行に 1 件設定してください（例: `queue://review/queue`）
 
 ## WinUI3版
 
 ### 必要環境
 
 - Windows 11 24H2 (10.0.26100) 以降を推奨
-- .NET 11 SDK
+- .NET SDK（版は [global.json](global.json) を参照）
 - Visual Studio 2026 (WinUI3ワークロード含む)
-- Windows App SDK 2.7
+- Windows App SDK（NuGet で復元します。版は [Directory.Packages.props](winui3/Directory.Packages.props) を参照）
 
 ### ビルド方法
 
@@ -66,8 +70,6 @@ MCP リソースイベントを配信するゲートウェイサーバーです�
 dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 ```
 
-> **注意:** .NET SDK 11.0.100（global.jsonで指定）が必要です。
-
 ### インストール（自動起動設定）
 
 #### 配布物
@@ -81,7 +83,7 @@ dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 
 #### MSIX 版
 
-v0.26.1 より後のリリースには、署名した MSIX（`SquirrelNotifier-<version>-x64.msix`）と、導入と更新に使う `.appinstaller` も添付します。署名は自己署名のため、利用する各マシンで公開証明書の信頼登録が必要です。MSI 版とは併用できません。導入手順は [MSIX パッケージ](docs/msix.md#導入)、MSI 版との間の乗り換えは[乗り換え](docs/msix.md#乗り換え)を参照してください。
+リリースには、署名した MSIX（`SquirrelNotifier-<version>-x64.msix`）と、導入と更新に使う `.appinstaller` も添付します。署名は自己署名のため、利用する各マシンで公開証明書の信頼登録が必要です。MSI 版とは併用できません。導入手順は [MSIX パッケージ](docs/msix.md#導入)、MSI 版との間の乗り換えは[乗り換え](docs/msix.md#乗り換え)を参照してください。
 
 #### アンインストール
 
@@ -99,11 +101,16 @@ Windows の「設定 > アプリ > インストールされているアプリ」
 ### 手動起動
 
 ```powershell
+# Release ビルドの実行ファイルを探す（出力先のフォルダ名は対象フレームワークで変わる）
+$exe = Get-ChildItem winui3\SquirrelNotifier.WinUI3\bin\x64\Release -Recurse -Filter SquirrelNotifier.WinUI3.exe |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
+
 # ビルド後の実行ファイルを起動
-.\winui3\SquirrelNotifier.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\SquirrelNotifier.WinUI3.exe
+& $exe.FullName
 
 # トレイに最小化して起動
-.\winui3\SquirrelNotifier.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\SquirrelNotifier.WinUI3.exe --tray
+& $exe.FullName --tray
 ```
 
 または、Visual Studioから `F5` でデバッグ実行できます。
@@ -116,18 +123,36 @@ Windows の「設定 > アプリ > インストールされているアプリ」
 
 ### 設定
 
-アプリケーションを起動後、「Settings」セクションから以下の設定が可能です:
+アプリケーションを起動後、「Settings」セクションから以下の設定が可能です。
+
+購読:
 
 - **Command Path**: resource-bridge-cli の絶対パス（またはPATH内のコマンド名）
 - **Arguments**: 必要な固定引数（スペース区切り）
-- **Gateway URL**: mcp-gateway のエンドポイントURL（例: http://localhost:3000）
-- **Resource URI**: 監視対象の MCP リソース URI（例: queue://review/queue）
+- **Gateway URL**: mcp-gateway の MCP エンドポイント URL。「コンテナから自動設定」と「ログイン」のボタンがあります
+- **Resource URIs**: 監視対象の MCP リソース URI（1行に1件。例: `queue://review/queue`）。「URI を追加」は既知の候補から、「MCP から取得」は Gateway から取得した一覧から追加します
 - **Timeout (ms)**: タイムアウトミリ秒（1〜300,000 ms）
+
+レビューエージェント（詳細は[実行エージェントのプリセット](docs/launcher-agent-presets.md)）:
+
+- **Reviewer Preset / Reviewed Preset**: 起動するエージェントのプリセット。選ぶとコマンドと引数が既定値で上書きされます
+- **Reviewer Path / Args / Resume Args**、**Reviewed Path / Args / Resume Args**: 起動するコマンド、引数、resume 用の引数。自由に編集できます
 - **Checkout Mappings**: reviewed 側の「レビューに対応」で使う checkout を `owner/repo=C:\src\repo` 形式で1行に1件指定
+- **Launcher Timeout**: エージェントの実行時間の上限（ms）
+- **前回セッションを引き継ぐ（resume）**: 保存済みのセッションを再開するか（既定は無効）
 - **レビュー自動開始**: review event を受信した時点で reviewer 側エージェントを自動起動するか（既定は無効）
 - **「レビューに対応」の表示**: Recent review events の行に reviewed 側の起動ボタンを出すか（既定は非表示）
-- ライブログの「起動設定」にモデル・effortと取得元を表示します。取得経路・適用範囲は [起動設定表示](docs/launch-settings-display.md) を参照してください。
+
+ライブログ:
+
+- **ライブログ自動クローズ**: 成功した実行のウィンドウを自動で閉じるか（既定は有効）
 - **ライブログ最前面の初期状態**: 新しく開くライブログウィンドウのピン留めを初期状態で有効にするか（既定は無効）。各ウィンドウのピン留めボタンで個別に切り替えられます。
+- ライブログの「起動設定」にモデル・effortと取得元を表示します。取得経路・適用範囲は [起動設定表示](docs/launch-settings-display.md) を参照してください。
+
+アプリ:
+
+- **自動起動**: ログオン時にトレイへ常駐するか。「自動起動の状態」に現在の状態を表示します。MSI 版では、状態に応じて「修復」で登録し直せます
+- **reviewer 作業領域**: 「すべて削除」で、reviewer が PR ごとに作る clone と一時ファイルを削除します（実行中の PR は残します）
 
 「レビュー自動開始」を有効にすると、`opened` / `synchronized` / `re-review-requested` のイベント受信時に「レビューする」を押したのと同じ経路でエージェントが起動します。無人で起動するため、[Auto-Pause](docs/auto-pause.md) が Paused のときは自動起動せず、理由をメイン画面の「Recent activity」に記録します（Auto-Pause の強行確認ダイアログは自動起動では表示しません）。自動起動を見送ったイベントはイベント一覧に残るため、「レビューする」から手動で起動できます。
 
@@ -191,7 +216,7 @@ resource-bridge-cli --login  --url <Gateway URL>
 
 #### 認証後の再購読
 
-アプリ内ログインで成功した場合、購読が停止中／エラーであれば自動で再購読します。CLI でログインした場合や購読を手動で止めていた場合は、メイン画面下部の「Start」で購読を開始してください。
+アプリ内ログインで成功した場合、購読が停止中／エラーであれば自動で再購読します。CLI でログインした場合や購読を手動で止めていた場合は、メイン画面下部の「購読を開始」で購読を開始してください。
 
 ## 開発
 
@@ -208,13 +233,17 @@ resource-bridge-cli --login  --url <Gateway URL>
 - Lefthook Gitフックの設定（コミット時・プッシュ時のチェック）
 - NuGetパッケージの復元
 
+事前に PowerShell 7（`pwsh`）と [Lefthook](https://github.com/evilmartians/lefthook)（例: `winget install evilmartians.lefthook`）をインストールしてください。Lefthook がない場合、スクリプトは停止します。
+
 ### Lefthook Gitフック
 
-Lefthook により、以下のチェックが自動実行されます:
+Lefthook により、以下のチェックが自動実行されます（詳細は [フックの説明](scripts/hooks/README.md) と [lefthook.yml](lefthook.yml)）:
 
 **コミット時**:
+- ステージしたファイルの検査（秘密鍵、コンフリクトマーカー、改行コード、ファイルサイズなど）
 - コードフォーマットチェック（dotnet format）
 - ビルドチェック（警告をエラー扱い）
+- code-behind（`*.xaml.cs`）の行数チェック
 
 **プッシュ時**:
 - ユニットテスト実行
@@ -235,25 +264,26 @@ dotnet test winui3/SquirrelNotifier.WinUI3.sln
 ### Windows 統合 E2E
 
 Windows 配布物、外部 CLI、gateway、認証、通知、WinUI を跨ぐ統合 E2E は、
-[Windows 統合 E2E 設計](docs/windows-integration-e2e.md) に従って Phase 1
-（GitHub-hosted の headless E2E）で検証します。実デスクトップの確認は、リリース前に
-AI エージェントがランブックに沿って行う方針です（#433）。
+GitHub-hosted runner の headless E2E（[設計](docs/windows-integration-e2e.md)、
+[実行方法](tests/e2e/README.md)）で検証します。実デスクトップの確認は、リリース前に
+AI エージェントが[ランブック](tests/e2e/agent-runbooks/README.md)に沿って行い、
+リリース準備 PR で結果を検証します。
 
-現在は Issue [#184](https://github.com/scottlz0310/squirrel-notifier/issues/184) で追跡中です。
-Issue [#307](https://github.com/scottlz0310/squirrel-notifier/issues/307) の launcher resume
-境界については、次のコマンドで Phase 1 の headless E2E を実行できます。
+配布物を除く headless E2E は、次のコマンドで実行します。実際のエージェント CLI、GitHub、
+gateway、認証、WinUI は使用しません。
 
-    pwsh -File .\tests\e2e\scripts\Invoke-E2E.ps1 -Phase Headless
+    pwsh -File .\tests\e2e\scripts\Invoke-E2E.ps1 -Phase Headless -ExcludeScenario distribution-install
 
-この entrypoint は実 CLI、GitHub、gateway、認証、WinUI を使用しません。配布物を含む
-Phase 1 の全 scenario は同じ entrypoint から実行され、配布物だけを再現する場合は次を
-使用します。
+配布物 E2E は、次のコマンドで実行します。
 
     pwsh -File .\tests\e2e\scripts\Invoke-E2E.ps1 -Phase Headless -Scenario distribution-install
 
-配布物 E2E は実 publish payload、MSI の生成から silent install / uninstall、
-version、製品登録、Task Scheduler、cleanup までを検証します。既存インストールや
-実行中プロセスを検出した場合は変更せず失敗します。
+> **注意:** 配布物 E2E は、**実行した PC にアプリを導入して起動し、削除します**。MSI の導入・
+> 更新・削除と、使い捨ての証明書で署名した MSIX の導入・起動・削除を確認します。管理者権限が
+> 必要で、タイムスタンプの取得に外部サーバーへ接続します。既存のインストール、アプリのデータ、
+> 実行中のプロセスがある環境では失敗します。`-Scenario` も `-ExcludeScenario` も指定しないと、
+> 配布物 E2E を含む全 scenario を実行します。条件の詳細は
+> [E2E の説明](tests/e2e/README.md) を参照してください。
 
 ### コード品質
 
@@ -285,13 +315,16 @@ dotnet format winui3/SquirrelNotifier.WinUI3.sln
 
 GitHub Actionsを使用した自動ビルド・テスト・リリースを実装しています:
 
-- **CI**: プッシュ・PR時に自動ビルド・テスト・コード分析
-  - ビルド（Release構成、警告をエラー扱い）
-  - ユニットテスト（80%カバレッジ必須）
-  - Lint（dotnet format）
-  - セキュリティスキャン（CodeQL + SecurityCodeScan）
+- **CI**（[ci.yml](.github/workflows/ci.yml)）: `main` / `develop` への push と PR、手動実行
+  - ビルド（Release構成、警告をエラー扱い。SecurityCodeScan などのアナライザーを含む）
+  - MSIX の生成と、MSI の MajorUpgrade の検証
+  - ユニットテスト（80%カバレッジ必須）と Codecov への送信
+  - headless E2E と配布物 E2E
+  - Lint（dotnet format、code-behind の行数チェック）
+  - セキュリティスキャン（CodeQL）
+- **その他の検査**: PowerShell スクリプトのテスト、CHANGELOG の検査、ランブック結果の検査（いずれも [workflows](.github/workflows) で定義）
 - **Release**: release-automate で準備 PR を作成し、マージ後の公開承認を経て x64 のタグ・draft・成果物検証・公開を実行（[運用手順](docs/release-automation.md)）
-- **Renovate**: 依存関係の自動更新（週次）
+- **Renovate**: 依存関係の自動更新（[renovate.json](renovate.json) と共有プリセットに従う）
 
 ## ライセンス
 
