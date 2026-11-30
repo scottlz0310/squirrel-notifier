@@ -661,7 +661,7 @@ internal sealed class McpSubscriptionService : IAsyncDisposable, IReviewSubscrip
                 }
 
                 LastError = string.IsNullOrEmpty(detail)
-                    ? $"resource-bridge-cli の起動確認に失敗しました（--help が終了コード {exitCode} で終了し、出力もありませんでした）。Subscriber Command Path 設定とインストール状況を確認してください。"
+                    ? $"resource-bridge-cli の起動確認に失敗しました（--help が終了コード {exitCode} で終了し、出力もありませんでした）。Command Path 設定とインストール状況を確認してください。"
                     : $"resource-bridge-cli の起動確認に失敗しました（--help が終了コード {exitCode} で終了）: {detail}";
                 await LogAsync($"Preflight check failed. ExitCode={exitCode}. Detail: {detail}").ConfigureAwait(false);
                 return false;
