@@ -23,6 +23,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 . (Join-Path $repoRoot 'scripts\Assert-InstalledPayload.ps1')
+. (Join-Path $repoRoot 'scripts\Read-ReviewStatus.ps1')
 . (Join-Path $repoRoot 'scripts\Assert-ReleasePackageFiles.ps1')
 . (Join-Path $repoRoot 'scripts\Assert-ReleaseMsix.ps1')
 . (Join-Path $repoRoot 'scripts\Remove-CertificateWithKey.ps1')
@@ -205,7 +206,7 @@ try {
         if ($process.HasExited) { throw "MSIX 版が起動直後に終了しました: exit=$($process.ExitCode)" }
         Test-Path -LiteralPath $statusFile
     } 60 'MSIX 版の起動後の公開状態'
-    $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
+    $status = Read-ReviewStatus -Path $statusFile -Deadline ([DateTimeOffset]::UtcNow.AddSeconds(10))
     if ($status.schemaVersion -ne 1 -or [DateTimeOffset]$status.updatedAt -lt $startedAt.AddSeconds(-5)) {
         throw 'MSIX 版の起動後の公開状態が不正です。'
     }

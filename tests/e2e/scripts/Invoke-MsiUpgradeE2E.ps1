@@ -13,6 +13,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 . (Join-Path $repoRoot 'scripts\Assert-InstalledPayload.ps1')
+. (Join-Path $repoRoot 'scripts\Read-ReviewStatus.ps1')
 $payload = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $run = Join-Path ([IO.Path]::GetFullPath($RunRoot)) ('msi-upgrade-' + [guid]::NewGuid().ToString('N'))
 $identity = 'SquirrelNotifier-E2E-' + [guid]::NewGuid().ToString('N')
@@ -162,7 +163,7 @@ function Assert-WinUiLaunch([string]$Phase) {
             if ([DateTimeOffset]::UtcNow -ge $deadline) { throw "WinUI 起動後の公開状態が30秒以内に作られませんでした: $Phase" }
             Start-Sleep -Milliseconds 200
         }
-        $status = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
+        $status = Read-ReviewStatus -Path $statusFile -Deadline ([DateTimeOffset]::UtcNow.AddSeconds(10))
         if ($status.schemaVersion -ne 1 -or [DateTimeOffset]$status.updatedAt -lt $deadline.AddSeconds(-30)) {
             throw "WinUI 起動後の公開状態が不正です: $Phase"
         }
