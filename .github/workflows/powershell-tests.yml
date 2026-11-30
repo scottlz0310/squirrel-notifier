@@ -10,6 +10,8 @@ name: PowerShell Tests
 # - Complete-ReleasePackage.ps1 ほか: 署名鍵と公開証明書の一致、署名と配布物の検証、.appinstaller の内容を固定する（#569）。
 # - Invoke-MsixE2E.ps1: 後始末が、試験の作っていないデータ・パッケージ・プロセスに触れないことを固定する（#569）。
 #   本体は tests/e2e/scripts にあるため、その変更でも実行する。
+# - RunbookWorktree.ps1: ランブックの作業ツリーの作成と削除が作業を失わないことと、ツールが呼び出すことを固定する（#587）。
+#   呼び出し側は tests/e2e/agent-runbooks/tools にあるため、その変更でも実行する。
 # - Build-MsixPackage.ps1: MSIX の版・同梱物・署名引数と、失敗時に成果物を残さないことを固定する（#569）。
 #   winui3/SquirrelNotifier.Msix のマニフェストを読むため、その変更でも実行する。
 # - Get-CodeBehindSizeFindings.ps1 / Assert-MsiMajorUpgrade.ps1: 行数上限の検出と MSI table の判定を、Windows 固有の呼び出しから分離して検証する（#448）。
@@ -23,6 +25,7 @@ on:
       - 'scripts/**'
       - 'winui3/SquirrelNotifier.Msix/**'
       - 'tests/e2e/scripts/Invoke-MsixE2E.ps1'
+      - 'tests/e2e/agent-runbooks/tools/**'
       - '.github/RELEASE_TEMPLATE.md'
       - 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj'
       - 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml'
@@ -32,6 +35,7 @@ on:
       - 'scripts/**'
       - 'winui3/SquirrelNotifier.Msix/**'
       - 'tests/e2e/scripts/Invoke-MsixE2E.ps1'
+      - 'tests/e2e/agent-runbooks/tools/**'
       - '.github/RELEASE_TEMPLATE.md'
       - 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj'
       - 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml'
