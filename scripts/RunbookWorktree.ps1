@@ -58,7 +58,6 @@ function New-RunbookWorktree {
     if (Test-Path -LiteralPath $Path) {
         throw "$Path が残っています。前回の実行の後始末（Remove-RunbookWorktree.ps1）を先に実行してください。"
     }
-    $commonDirectory = @(Get-RunbookGitDirectory $RepositoryRoot)[1]
     Invoke-RunbookGit $RepositoryRoot @('fetch', '--quiet', 'origin', $Branch) | Out-Null
 
     # 結果のコミットが作業ツリーの削除で失われないよう、detached HEAD ではなくブランチを checkout する
@@ -74,8 +73,6 @@ function New-RunbookWorktree {
         }
         Invoke-RunbookGit $RepositoryRoot @('worktree', 'add', '--quiet', $Path, $Branch) | Out-Null
     }
-    # 削除に失敗して実体だけが残ったときに、このスクリプトが作ったものと判断するための記録
-    Set-Content -LiteralPath "$Path.owner" -Value $commonDirectory
     # ローカルブランチが古い場合に、origin の先頭まで進める
     Invoke-RunbookGit $Path @('merge', '--quiet', '--ff-only', "origin/$Branch") | Out-Null
 
@@ -103,21 +100,14 @@ function Remove-RunbookWorktree {
         [string]$Path = (Get-RunbookWorktreePath)
     )
 
-    $commonDirectory = @(Get-RunbookGitDirectory $RepositoryRoot)[1]
-    $marker = "$Path.owner"
     if (Test-Path -LiteralPath $Path) {
-        if (Test-RunbookWorktreeLinked $Path) {
-            # コミットしていないファイルがあれば git が拒否する
-            Invoke-RunbookGit $RepositoryRoot @('worktree', 'remove', $Path) | Out-Null
+        # git は削除の途中で失敗すると、登録だけを消して実体を残す。残ったフォルダは、作った後に
+        # 置き換わっていないことを確かめられないため、削除しない
+        if (-not (Test-RunbookWorktreeLinked $Path)) {
+            throw "$Path は作業ツリーとして登録されていないため、削除しません。内容を確認して、不要なら手作業で削除してください。"
         }
-        else {
-            # git は削除の途中で失敗すると、登録だけを消して実体を残す
-            if (-not (Test-Path -LiteralPath $marker) -or
-                (Get-Content -LiteralPath $marker -Raw).Trim() -ne $commonDirectory) {
-                throw "$Path は作業ツリーとして登録されておらず、このリポジトリで作成した記録がありません。内容を確認してから扱ってください。"
-            }
-            Remove-Item -LiteralPath $Path -Recurse -Force
-        }
+        # コミットしていないファイルがあれば git が拒否する
+        Invoke-RunbookGit $RepositoryRoot @('worktree', 'remove', $Path) | Out-Null
     }
     # 実体が先に消されると登録だけが残る。ほかの登録に触れないよう、prune は使わない
     $leaf = Split-Path $Path -Leaf
@@ -125,8 +115,5 @@ function Remove-RunbookWorktree {
         Where-Object { $_ -like 'worktree *' -and (Split-Path $_.Substring('worktree '.Length) -Leaf) -eq $leaf }
     if ($registered) {
         Invoke-RunbookGit $RepositoryRoot @('worktree', 'remove', $Path) | Out-Null
-    }
-    if (Test-Path -LiteralPath $marker) {
-        Remove-Item -LiteralPath $marker
     }
 }

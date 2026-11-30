@@ -88,7 +88,7 @@ Describe RunbookWorktree {
             New-RunbookWorktree -RepositoryRoot $script:Repo -Branch release/v9.9.9 -Path $script:Tree | Out-Null
         }
 
-        It '実体、登録、作成の記録を残さず、コミットはブランチに残す' {
+        It '実体と登録を残さず、コミットはブランチに残す' {
             $committed = Add-TestCommit $script:Tree 'result.json'
             New-Item -ItemType Directory -Path (Join-Path $script:Tree 'bin') | Out-Null
             Set-Content -LiteralPath (Join-Path $script:Tree 'bin' 'app.dll') -Value 'build output'
@@ -96,7 +96,6 @@ Describe RunbookWorktree {
             Remove-RunbookWorktree -RepositoryRoot $script:Repo -Path $script:Tree
 
             Test-Path -LiteralPath $script:Tree | Should -BeFalse
-            Test-Path -LiteralPath "$script:Tree.owner" | Should -BeFalse
             Get-Registration $script:Repo | Should -HaveCount 1
             Invoke-TestGit $script:Repo rev-parse release/v9.9.9 | Should -Be $committed
         }
@@ -114,28 +113,25 @@ Describe RunbookWorktree {
             Get-Registration $script:Repo | Should -HaveCount 2
         }
 
-        It '削除の途中で失敗して実体だけが残った場合は、再実行で削除する' {
+        It '削除の途中で失敗して実体だけが残った場合は、内容を残して失敗する' {
             # git は削除に失敗しても登録を消すため、その状態を作る
             Remove-Item -LiteralPath (Join-Path $script:Repo '.git' 'worktrees' 'snrb-worktree') -Recurse -Force
 
-            Remove-RunbookWorktree -RepositoryRoot $script:Repo -Path $script:Tree
-
-            Test-Path -LiteralPath $script:Tree | Should -BeFalse
-            Test-Path -LiteralPath "$script:Tree.owner" | Should -BeFalse
-        }
-
-        It '作成の記録が無い、登録されていないフォルダは削除しない: <Case>' -ForEach @(
-            @{ Case = '記録が無い'; Owner = $null }
-            @{ Case = '別のリポジトリの記録'; Owner = 'C:/other/.git' }
-        ) {
-            Remove-Item -LiteralPath (Join-Path $script:Repo '.git' 'worktrees' 'snrb-worktree') -Recurse -Force
-            if ($Owner) { Set-Content -LiteralPath "$script:Tree.owner" -Value $Owner }
-            else { Remove-Item -LiteralPath "$script:Tree.owner" }
-
             { Remove-RunbookWorktree -RepositoryRoot $script:Repo -Path $script:Tree } |
-                Should -Throw '*作成した記録がありません*'
+                Should -Throw '*削除しません*'
 
             Test-Path -LiteralPath (Join-Path $script:Tree 'release.txt') | Should -BeTrue
+        }
+
+        It '作成した後に別のフォルダへ置き換わった場合は、内容を残して失敗する' {
+            Remove-Item -LiteralPath $script:Tree -Recurse -Force
+            New-Item -ItemType Directory -Path $script:Tree | Out-Null
+            Set-Content -LiteralPath (Join-Path $script:Tree 'other.txt') -Value 'other'
+
+            { Remove-RunbookWorktree -RepositoryRoot $script:Repo -Path $script:Tree } |
+                Should -Throw '*削除しません*'
+
+            Get-Content -LiteralPath (Join-Path $script:Tree 'other.txt') | Should -Be 'other'
         }
 
         It '実体が先に消された場合は、登録を削除し、ほかの登録は残す' {
