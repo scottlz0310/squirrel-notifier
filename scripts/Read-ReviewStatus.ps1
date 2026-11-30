@@ -13,13 +13,8 @@ function Read-ReviewStatus {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][DateTimeOffset]$Deadline,
         [int]$RetryIntervalMilliseconds = 200,
-        [scriptblock]$ReadText = {
-            param([string]$File)
-            # アプリの置き換えを妨げないように共有して開き、読んだらすぐ閉じる
-            $stream = [IO.File]::Open($File, 'Open', 'Read', 'ReadWrite, Delete')
-            try { [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8).ReadToEnd() }
-            finally { $stream.Dispose() }
-        }
+        # 開いている間はアプリの置き換えが失敗する（アプリは再試行する）ため、読んだらすぐ閉じる
+        [scriptblock]$ReadText = { param([string]$File) [IO.File]::ReadAllText($File) }
     )
 
     while ($true) {

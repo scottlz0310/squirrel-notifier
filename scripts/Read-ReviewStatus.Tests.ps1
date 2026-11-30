@@ -68,12 +68,11 @@ Describe 'Read-ReviewStatus' {
         $script:Attempts | Should -Be 1
     }
 
-    It '読み取りはアプリの置き換えを妨げない共有指定で開く' {
-        $stream = [IO.File]::Open($script:Path, 'Open', 'Read', 'ReadWrite, Delete')
-        try {
-            (Read-ReviewStatus -Path $script:Path -Deadline (Get-Deadline 1)).schemaVersion | Should -Be 1
-        }
-        finally { $stream.Dispose() }
+    It '読み取りの後はファイルを開いたままにしない' {
+        Read-ReviewStatus -Path $script:Path -Deadline (Get-Deadline) | Out-Null
+
+        # 占有で開けることを、ハンドルが残っていないことの確認にする
+        { [IO.File]::Open($script:Path, 'Open', 'ReadWrite', 'None').Dispose() } | Should -Not -Throw
     }
 }
 
