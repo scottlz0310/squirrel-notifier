@@ -17,6 +17,7 @@
 - `Assert-ReleaseMsix.ps1`: 配布する MSIX、公開証明書、`.appinstaller` を公開前に検証します。
 - `Get-MsiPayloadProductVersion.ps1`: MSI を導入せずに展開し、中の実行ファイルの ProductVersion を読みます。公開前の検証と配布 E2E が使います。
 - `Read-ReviewStatus.ps1`: MSI の更新と MSIX の E2E が、公開状態（`review-status.json`）を読みます。アプリの置き換えと重なる共有違反は読み直します。
+- `RunbookWorktree.ps1`: 実デスクトップ E2E ランブックの別の作業ツリーを、決まった場所に作成・削除し、実行する場所を確認します。
 - `Assert-CiChecksPassed.ps1`: 指定コミットで CI の必須ジョブ（GitHub Actions の check run）が成功していることを確認します。`publish-release.yml` の `verify-ci` が finalize 前に使います。
 - `Assert-ReleaseCommit.ps1`: タグ作成前に、安定版のコミットタイトル・csproj・CHANGELOG の一致を確認します。
 - `Manage-DraftReleaseAssets.ps1`: 固定 SHA の draft に配布物と日本語ノートを添付し、再取得して checksum、MSI、MSI の中の EXE の version/SHA、MSIX と `.appinstaller` を検証します。手順は [リリース運用](../docs/release-automation.md) を参照してください。

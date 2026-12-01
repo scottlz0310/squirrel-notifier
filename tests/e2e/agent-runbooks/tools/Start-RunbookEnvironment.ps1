@@ -2,6 +2,7 @@
 .SYNOPSIS
   ランブックの 1 シナリオ分の隔離環境を用意し、対象ビルドの Squirrel Notifier を起動する（#433）。
 .DESCRIPTION
+  - 実行する場所が、メインの作業ツリーか New-RunbookWorktree.ps1 が作る作業ツリーであることを確かめる
   - 作業ツリーがクリーンで、起動する exe の ProductVersion が HEAD の commit SHA を含むことを確かめる
   - データディレクトリ（SQUIRREL_NOTIFIER_DATA_ROOT）、fake Gateway、dummy subscriber、dummy launcher を
     シナリオ専用の run ディレクトリに閉じ込める。本番の gateway・queue・PR・資格情報には触れない
@@ -27,6 +28,7 @@ $launcherProject = Join-Path $repoRoot 'tests\e2e\fixtures\launcher\DummyLaunche
 $subscriberProject = Join-Path $repoRoot 'tests\e2e\fixtures\subscriber\DummySubscriber\DummySubscriber.csproj'
 $runnerProject = Join-Path $repoRoot 'tests\e2e\SquirrelNotifier.HeadlessE2E\SquirrelNotifier.HeadlessE2E.csproj'
 $realDataRoot = Join-Path $env:LOCALAPPDATA 'SquirrelNotifier'
+. (Join-Path $repoRoot 'scripts\RunbookWorktree.ps1')
 
 function Invoke-Checked([string]$Description, [scriptblock]$Command) {
     # 標準出力は run の JSON だけにするため、build の出力は標準エラーへ回す
@@ -46,6 +48,8 @@ function Resolve-BuildOutput([string]$Project, [string]$FileName, [string]$Patte
     }
     $file.FullName
 }
+
+Assert-RunbookWorktreeLocation -RepositoryRoot $repoRoot
 
 $commit = (git -C $repoRoot rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'HEAD の commit SHA を取得できません。' }

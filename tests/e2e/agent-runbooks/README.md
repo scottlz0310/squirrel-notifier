@@ -18,18 +18,34 @@ Claude Code 以外のエージェント（Codex / Antigravity など）も、こ
 - 作業ツリーはクリーンで、HEAD がテスト対象のコミットであること（リリース準備 PR のブランチ）
 - 常駐中の Squirrel Notifier は止めなくてよい。テスト用インスタンスはデータディレクトリごとに別インスタンスとして起動する（`SQUIRREL_NOTIFIER_DATA_ROOT`）
 
+## 別の作業ツリー
+
+メインの作業ツリーがテスト対象のコミットでクリーンなら、そのまま実行します。作業中のチェックアウトを切り替えられない場合は、別の作業ツリーを使います。
+
+- 作成と削除は、`New-RunbookWorktree.ps1` と `Remove-RunbookWorktree.ps1` で行う。`git worktree add` を直接使わない。場所は一時フォルダの直下の `snrb-worktree` に固定する（リポジトリの隣に作ると、一括更新が別のリポジトリとして扱う。ビルド出力の相対パスが長いため、短い名前にする）
+- 手順は、メインの作業ツリーで作成 → 作業ツリー内の `Start-RunbookEnvironment.ps1` などでシナリオを実行 → 作業ツリーで結果をコミット → メインの作業ツリーで削除
+- 結果は、作業ツリーが checkout しているブランチにコミットする。コミットは削除してもブランチに残る
+- シナリオの失敗や中断の場合も、`Stop-RunbookEnvironment.ps1` を実行してから削除する。コミットしていないファイルがあると削除は失敗するため、残すか捨てるかを利用者に確認する
+- 作業ツリーが残っていると `New-RunbookWorktree.ps1` は失敗する。前回の後始末を先に行う
+- ファイルを使用中のプロセスがあると、削除が途中で失敗し、登録されていないフォルダが残ることがある。`Remove-RunbookWorktree.ps1` はそのフォルダを削除しないため、プロセスを終え、内容を確認してから手作業で削除する
+- `Start-RunbookEnvironment.ps1` は、ほかの場所の作業ツリーでは起動しない
+- そのブランチをメインの作業ツリーで checkout している場合は、作成できない。メインの作業ツリーで実行する
+
 ## ツール
 
 すべて `tests/e2e/agent-runbooks/tools/` にあります。
 
 | スクリプト | 役割 |
 |---|---|
+| `New-RunbookWorktree.ps1 -Branch <branch>` | 別の作業ツリーを使う場合の作成。標準出力の JSON に場所とコミットが入る |
+| `Remove-RunbookWorktree.ps1` | 作成した作業ツリーと登録の削除 |
 | `Start-RunbookEnvironment.ps1 -Scenario <id>` | build、隔離環境の作成、fake Gateway の起動、テスト用インスタンスの起動。標準出力の JSON（`run.json` と同じ）に PID とパスが入る |
 | `Invoke-RunbookUia.ps1 -ProcessId <pid> -Action <action> -AutomationId <id>` | 要素の読み取り・クリック・入力・待機。`-EvidencePath` で証跡を JSONL に追記する |
 | `Stop-RunbookEnvironment.ps1 -RunDirectory <dir>` | プロセスの停止と、実データへの漏れの検査（`evidence/isolation.json`）。漏れがあれば exit 1 |
 
 `Start-RunbookEnvironment.ps1` は次を確かめてから起動します。満たさなければ起動せずに失敗します。
 
+- 実行する場所が、メインの作業ツリーか `New-RunbookWorktree.ps1` が作る作業ツリーであること
 - 作業ツリーがクリーンであること
 - exe の ProductVersion が `+<HEAD の SHA>` で終わること（古いビルドはデータディレクトリの切り替えが効かず、実データへ書き込むため）
 
@@ -58,6 +74,7 @@ Claude Code 以外のエージェント（Codex / Antigravity など）も、こ
 2. シナリオごとに `Start-RunbookEnvironment.ps1` で始め、`Stop-RunbookEnvironment.ps1` で終える。`isolation.json` の `isolated` が `true` でなければ、そのシナリオは fail
 3. 結果を `results/v<version>.json` に書く（下記）。証跡のファイル自体はコミットしない。要点を `summary` に書き写す
 4. リリース準備 PR に結果だけをコミットして push する。`runbook-guard` がテストしたコミットと HEAD の差分を検査するため、結果以外の変更を同じコミットに入れない
+5. 別の作業ツリーを作った場合は、`Remove-RunbookWorktree.ps1` で削除する
 
 コードを直したら、そのコミットでランブックを実行し直してください。
 
