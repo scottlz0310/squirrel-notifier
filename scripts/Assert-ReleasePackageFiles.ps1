@@ -8,7 +8,7 @@ function Assert-ReleasePackageFiles {
 
     & (Join-Path $PSScriptRoot 'Assert-ReleaseVersion.ps1') -Version $Version
     $assets = Get-ReleaseAssetNames -Version $Version
-    $names = @($assets.Msi, $assets.Msix, $assets.AppInstaller, $assets.Certificate, $assets.InstallScript)
+    $names = @($assets.Msi, $assets.Msix, $assets.AppInstaller, $assets.Certificate, $assets.InstallScript, $assets.UninstallScript)
     $checksums = Join-Path $Directory $assets.Checksums
     $hashes = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     foreach ($line in Get-Content -LiteralPath $checksums) {

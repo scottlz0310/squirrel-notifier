@@ -17,8 +17,9 @@ Lefthook が実行します。実行する内容と時期は `lefthook.yml` が�
 ## その他
 - `scripts/setup-dev.ps1`: 初回セットアップ（Lefthook の Git フックの設定と、NuGet の復元）。
 - `Build-ReleasePackage.ps1`: publish、MSI、未署名の MSIX を生成します。
-- `Install-SquirrelNotifier.ps1`: Release に添付する `install.ps1` の雛形です。署名証明書の信頼登録と MSIX の導入を行います。`Get-InstallScriptContent.ps1` が、値を定義元から置き換えて生成します。
-- `Complete-ReleasePackage.ps1`: 公開の工程で MSIX に署名し、`.appinstaller`、公開証明書、`install.ps1`、checksum をそろえます。`Invoke-MsixSigning.ps1`（署名鍵と公開証明書の一致の検査と署名）、`Add-SigningCertificate.ps1`、`Assert-MsixSignature.ps1`、`Add-TrustedPeopleCertificate.ps1`（検証の間だけの信頼登録）、`Get-AppInstallerContent.ps1`、`Get-ReleaseAssetNames.ps1`（添付するファイル名）を使います。
+- `Uninstall-SquirrelNotifier.ps1`: Release に添付する `uninstall.ps1` の雛形です。MSIX の削除と、署名証明書の信頼登録の解除を行います。
+- `Install-SquirrelNotifier.ps1`: Release に添付する `install.ps1` の雛形です。署名証明書の信頼登録と MSIX の導入を行います。`Get-ReleaseScriptContent.ps1` が、値を定義元から置き換えて生成します。
+- `Complete-ReleasePackage.ps1`: 公開の工程で MSIX に署名し、`.appinstaller`、公開証明書、`install.ps1`、`uninstall.ps1`、checksum をそろえます。`Invoke-MsixSigning.ps1`（署名鍵と公開証明書の一致の検査と署名）、`Add-SigningCertificate.ps1`、`Assert-MsixSignature.ps1`、`Add-TrustedPeopleCertificate.ps1`（検証の間だけの信頼登録）、`Get-AppInstallerContent.ps1`、`Get-ReleaseAssetNames.ps1`（添付するファイル名）を使います。
 - `Assert-ReleaseMsix.ps1`: 配布する MSIX、公開証明書、`.appinstaller` を公開前に検証します。
 - `Get-MsiPayloadProductVersion.ps1`: MSI を導入せずに展開し、中の実行ファイルの ProductVersion を読みます。公開前の検証と配布 E2E が使います。
 - `Read-ReviewStatus.ps1`: MSI の更新と MSIX の E2E が、公開状態（`review-status.json`）を読みます。アプリの置き換えと重なる共有違反は読み直します。

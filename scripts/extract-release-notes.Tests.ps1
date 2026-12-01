@@ -153,6 +153,22 @@ Describe 'extract-release-notes' {
         # 手動で導入する手順は、スクリプトのある版でも残す
         $r.Contains('Import-Certificate') | Should -BeTrue
     }
+
+    It 'リポジトリのテンプレートは、uninstall.ps1 の案内を 0.28.0 より後の版だけに載せる: <Version>' -ForEach @(
+        @{ Version = '0.28.0'; Included = $false }
+        @{ Version = '0.28.1'; Included = $true }
+    ) {
+        $changelog = Join-Path $script:WorkDir 'CHANGELOG-uninstall.md'
+        Set-Content -LiteralPath $changelog -Value "## [$Version] - 2026-01-01`n`n### Added`n- 項目"
+        $out = Join-Path $script:WorkDir "uninstall-$Version.md"
+
+        & $script:ScriptPath -Version $Version -ChangelogPath $changelog -OutPath $out -TemplatePath (Join-Path $PSScriptRoot '../.github/RELEASE_TEMPLATE.md') 6> $null
+
+        $r = Get-Content -LiteralPath $out -Raw
+        $r.Contains('/releases/latest/download/uninstall.ps1') | Should -Be $Included
+        # 前後の版の範囲を分けても、同じ版に載る案内は残す
+        $r.Contains('以前のセットアップ Zip を使っている場合') | Should -BeTrue
+    }
 }
 
 Describe 'RELEASE_TEMPLATE.md' {

@@ -19,7 +19,7 @@
     powershell -ExecutionPolicy Bypass -File .\install.ps1
 #>
 
-# 値は公開の工程（scripts/Get-InstallScriptContent.ps1）が、定義元から置き換える
+# 値は公開の工程（scripts/Get-ReleaseScriptContent.ps1）が、定義元から置き換える
 function Get-SquirrelNotifierInstallSetting {
     @{
         CertificateThumbprint = '__CERTIFICATE_THUMBPRINT__'

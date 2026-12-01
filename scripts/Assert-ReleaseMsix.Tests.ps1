@@ -44,7 +44,10 @@ Describe '配布する MSIX の検証' {
         [IO.File]::WriteAllText($script:AppInstaller, (Get-AppInstallerContent -Version '1.2.3' -ReleaseBaseUri 'https://github.com/owner/repo/releases'))
         $script:InstallScript = Join-Path $script:Directory 'install.ps1'
         $content = Get-InstallScriptContent -Version '1.2.3' -ReleaseBaseUri 'https://github.com/owner/repo/releases' -CertificatePath $script:Committed
-        [IO.File]::WriteAllBytes($script:InstallScript, (Get-InstallScriptBytes -Content $content))
+        [IO.File]::WriteAllBytes($script:InstallScript, (Get-ReleaseScriptBytes -Content $content))
+        $script:UninstallScript = Join-Path $script:Directory 'uninstall.ps1'
+        $content = Get-UninstallScriptContent -Version '1.2.3' -CertificatePath $script:Committed
+        [IO.File]::WriteAllBytes($script:UninstallScript, (Get-ReleaseScriptBytes -Content $content))
         $global:ReleaseMsixTestThumbprint = $script:Key.Thumbprint
         Mock Add-TrustedPeopleCertificate { $true }
         Mock Remove-TrustedPeopleCertificate { }
@@ -72,7 +75,8 @@ Describe '配布する MSIX の検証' {
         @{ Case = 'no-manifest'; Message = '*一意に存在しません: AppxManifest.xml*' }
         @{ Case = 'no-executable'; Message = '*一意に存在しません: SquirrelNotifier.WinUI3.exe*' }
         @{ Case = 'appinstaller'; Message = '*.appinstaller の内容が*' }
-        @{ Case = 'install-script'; Message = '*install.ps1 の内容が*' }
+        @{ Case = 'install-script'; Message = 'install.ps1 の内容が*' }
+        @{ Case = 'uninstall-script'; Message = 'uninstall.ps1 の内容が*' }
     ) {
         $arguments = @{}
         $rebuild = {
@@ -91,6 +95,7 @@ Describe '配布する MSIX の検証' {
             'no-manifest' { & $rebuild (Get-TestManifest) @('AppxManifest.xml') }
             'no-executable' { & $rebuild (Get-TestManifest) @('SquirrelNotifier.WinUI3.exe') }
             'install-script' { Add-Content -LiteralPath $script:InstallScript -Value '# changed' }
+            'uninstall-script' { Add-Content -LiteralPath $script:UninstallScript -Value '# changed' }
             'appinstaller' { [IO.File]::WriteAllText($script:AppInstaller, (Get-AppInstallerContent -Version '1.2.3' -ReleaseBaseUri 'https://example.invalid/releases')) }
         }
 
