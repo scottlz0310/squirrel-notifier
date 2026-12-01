@@ -165,6 +165,7 @@ public sealed class ReviewCycleCoordinatorTests : IDisposable
         ReviewEvent opened = CreateReviewEvent("opened", "event-opened");
         ReviewEvent reReview = CreateReviewEvent("re-review-requested", "event-re-review");
         TaskCompletionSource<ReviewCycleState> completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource handedOver = new(TaskCreationOptions.RunContinuationsAsynchronously);
         coordinator.StateChanged += (_, args) =>
         {
             args.ReviewEvent.ApplyCycleState(args.State);
@@ -172,6 +173,12 @@ public sealed class ReviewCycleCoordinatorTests : IDisposable
                 && args.State.Status == ReviewCycleStatus.ReviewerCompleted)
             {
                 completed.TrySetResult(args.State);
+            }
+
+            if (ReferenceEquals(args.ReviewEvent, reReview)
+                && args.State.Status == ReviewCycleStatus.AwaitingReviewer)
+            {
+                handedOver.TrySetResult();
             }
         };
 
@@ -190,6 +197,9 @@ public sealed class ReviewCycleCoordinatorTests : IDisposable
             new LauncherResult { Success = true });
 
         ReviewCycleState completedState = await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // 新しいイベントへの通知は、古いイベントの完了の通知より後に届く
+        await handedOver.Task.WaitAsync(TimeSpan.FromSeconds(5));
         completedState.Round.Should().Be(1);
         opened.CycleStatus.Should().Be(ReviewCycleStatus.ReviewerCompleted);
         reReview.CycleStatus.Should().Be(ReviewCycleStatus.AwaitingReviewer);
