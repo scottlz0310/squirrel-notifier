@@ -43,7 +43,7 @@ secret を使う。作成と鍵の更新は [MSIX パッケージ](msix.md#署�
 1. タイトル・csproj・CHANGELOG の安定版の一致を検証する。
 2. reusable publish が main のトリガー SHA に固定したタグと **draft** を作成する。
 3. 同じ SHA を checkout して `Build-ReleasePackage.ps1` で MSI と未署名の MSIX を生成する。
-   同時に同じ SHA の `build-and-test` / `headless-e2e` / `distribution-e2e` / `lint` の成功を待ち、
+   同時に同じ SHA の `build-and-test` / `headless-e2e` / `distribution-e2e` / `msix-e2e` / `lint` の成功を待ち、
    直前の main を base としてランブックの結果を再検証する。Squash merge 後は main の履歴に
    testedCommit が含まれないため、記録した SHA を origin から明示 fetch して比較する。
    取得できなければ公開を停止する。準備ブランチはマージ後に削除してよい。
