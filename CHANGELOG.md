@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MSIX 版のアプリの削除と署名証明書の信頼登録の解除を、PowerShell の 1 行で行える `uninstall.ps1` をリリースに添付する。解除するのは拇印が一致する公開証明書だけで、解除の処理だけを管理者権限で行う。この PC のほかの利用者に MSIX 版が残る場合は、信頼登録を残す。設定とログは残る（[#608](https://github.com/scottlz0310/squirrel-notifier/issues/608)）。
 
+### Fixed
+
+- レビューの公開状態と statusline のサマリのテストが、ファイルの読み取りと置き換えの競合でまれに失敗する不具合を修正した。製品の動作は変わらない。
+
 ## [0.28.0] - 2026-12-01
 
 MSIX 版を PowerShell の 1 行で導入できるようにし、Gateway URL の既定値と Auto-Pause の案内の不具合を直す版です。保存済みの設定は変わらないため、Gateway に接続できない場合は、設定画面の Gateway URL にルート（`/mcp/thread-owl`）まで含まれているか確認してください。導入済みの MSIX 版は、これまでどおりアプリ内で更新します。
