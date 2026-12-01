@@ -56,6 +56,7 @@ internal sealed partial class MainWindow : Window
     private readonly ReviewStartCoordinator _reviewStartCoordinator;
     private readonly TrayCommandCoordinator _trayCommandCoordinator;
     private readonly WindowLifecycleCoordinator _windowLifecycleCoordinator;
+    private readonly SessionEndSubscription _sessionEndSubscription;
     private readonly RateLimitRefreshCoordinator _rateLimitRefreshCoordinator;
     private readonly SettingsCoordinator _settingsCoordinator;
     private readonly SettingsInputCoordinator _settingsInputCoordinator;
@@ -294,7 +295,10 @@ internal sealed partial class MainWindow : Window
         // Check auto-start registration status
         _ = RefreshAutoStartStatusAsync();
 
-        _trayIconService = new TrayIconService(TrayIcon, _loggingService.WriteAsync);
+        // 終了の通知はウィンドウの処理の中で受け取るため、処理を抜けてから終了する（#607）
+        _sessionEndSubscription = new(() => DispatcherQueue.TryEnqueue(() => _windowLifecycleCoordinator!.RequestExit()), _loggingService.WriteAsync);
+        _sessionEndSubscription.Watch(_hwnd);
+        _trayIconService = new TrayIconService(TrayIcon, _loggingService.WriteAsync, _sessionEndSubscription.Watch);
         _trayAppearance = new TrayAppearanceCoordinator(_trayIconService.UpdateIcon, _trayIconService.UpdateTooltip);
         _reviewNotificationCoordinator = new ReviewNotificationCoordinator(
             ShowReviewPopup,
@@ -459,6 +463,9 @@ internal sealed partial class MainWindow : Window
         _autoPauseResumeScheduler.Dispose();
         _ciSettleGate.Dispose();
         _appUpdate.Dispose();
+
+        // 監視をやめてから、監視しているウィンドウを破棄する
+        _sessionEndSubscription.Dispose();
         _trayIconService.Dispose();
     }
 

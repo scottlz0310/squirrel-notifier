@@ -17,12 +17,14 @@ internal sealed class TrayIconService : IDisposable
     private readonly TrayNotificationCoordinator _notificationCoordinator;
     private readonly long _iconChangedCallbackToken;
     private readonly Func<string, Task> _writeLogAsync;
+    private readonly Action<nint> _onMessageWindowCreated;
 
-    public TrayIconService(TaskbarIcon taskbarIcon, Func<string, Task> writeLogAsync)
+    public TrayIconService(TaskbarIcon taskbarIcon, Func<string, Task> writeLogAsync, Action<nint> onMessageWindowCreated)
     {
         _taskbarIcon = taskbarIcon ?? throw new ArgumentNullException(nameof(taskbarIcon));
         ArgumentNullException.ThrowIfNull(writeLogAsync);
         _writeLogAsync = writeLogAsync;
+        _onMessageWindowCreated = onMessageWindowCreated ?? throw new ArgumentNullException(nameof(onMessageWindowCreated));
         _taskbarIcon.PopupPlacement = PlacementMode.Bottom;
         _iconChangedCallbackToken = _taskbarIcon.RegisterPropertyChangedCallback(
             TaskbarIcon.IconProperty,
@@ -102,6 +104,7 @@ internal sealed class TrayIconService : IDisposable
 
     private void OnTrayIconCreated(object? sender, EventArgs args)
     {
+        _onMessageWindowCreated(_taskbarIcon.TrayIcon.WindowHandle);
         MarkReady();
     }
 
