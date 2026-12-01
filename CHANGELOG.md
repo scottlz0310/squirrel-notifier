@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-01
+
+MSIX 版を PowerShell の 1 行で導入できるようにし、Gateway URL の既定値と Auto-Pause の案内の不具合を直す版です。保存済みの設定は変わらないため、Gateway に接続できない場合は、設定画面の Gateway URL にルート（`/mcp/thread-owl`）まで含まれているか確認してください。導入済みの MSIX 版は、これまでどおりアプリ内で更新します。
+
 ### Added
 
 - MSIX 版を、PowerShell の 1 行で導入できる `install.ps1` をリリースに添付する。署名の公開証明書の拇印を確かめ、未登録の場合だけ管理者権限で信頼登録して、元の利用者として導入する。MSI 版がある場合は何も変更せずに中止し、導入済みの場合は信頼登録だけを行う（[#601](https://github.com/scottlz0310/squirrel-notifier/issues/601)）。
@@ -766,7 +770,8 @@ v0.6.0 から引き続き未修正です。次回以降で対応します。
 - 開発用ツールセットの Python プロジェクト名を `squirrel-notifier-devtools` に変更
 - トレイ通知のイベント発生時、レビュー URL 開くボタンを（今回のスコープ外のため）一旦削除
 
-[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.1...HEAD
+[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.1...v0.28.0
 [0.27.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.1...v0.27.0
 [0.26.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.0...v0.26.1

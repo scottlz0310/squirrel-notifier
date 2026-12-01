@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "version": "0.28.0",
+  "testedCommit": "5e302e5328439c7e03abdea91cc9db002c4c3014",
+  "productVersion": "0.28.0+5e302e5328439c7e03abdea91cc9db002c4c3014",
+  "executedAt": "2026-12-01T02:30:10Z",
+  "executor": {
+    "agent": "codex",
+    "model": "GPT-6.2-Sol",
+    "implementerSession": false
+  },
+  "environment": {
+    "os": "Microsoft Windows 11 Home 10.0.26300",
+    "notes": "準備 PR #605 の対象コミットを実装と別のセッションで検証した。常駐の v0.27.1 MSIX 版を起動したまま、専用作業ツリーで一度ビルドした成果物を全試行で使用した。実行時間は各試行の合計で、ビルド時間を含まない。証跡は %TEMP%\\squirrel-notifier-runbook 内の各 run ディレクトリからの相対パス。"
+  },
+  "scenarios": [
+    {
+      "id": "isolated-launch",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 14,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "StopButton isEnabled=true、StatusText=Subscribed.（20261201-112649-isolated-launch）。"
+        },
+        {
+          "kind": "log",
+          "path": "evidence/process-files.json",
+          "summary": "テスト用 PID 34576 の実行パスは run.appPath と一致。常駐 MSIX 版の PID 6296 は別プロセスで稼働を継続し、隔離データに settings.json と logs/winui3.log があった。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": []
+    },
+    {
+      "id": "review-event-flow",
+      "result": "pass",
+      "attempts": 2,
+      "durationSeconds": 89,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "TitleText=re-review-requested: third-owner/third-repository#309 に完全一致。一覧に #307、#308、#309 があり、#307 の reviewer をクリックすると「reviewer 実行完了（結果未確認）」を表示した（20261201-112802-review-event-flow）。"
+        },
+        {
+          "kind": "observation",
+          "path": "observations/launcher.jsonl",
+          "summary": "arguments=[review, fixture-owner/fixture-repository#307, opened]、exitCode=0、workingDirectory=data\\launcher-workspace\\reviewer\\fixture-owner\\fixture-repository\\307。"
+        },
+        {
+          "kind": "log",
+          "path": "data/logs/winui3.log",
+          "summary": "Review process finished. ExitCode=0（95 行目）に続き、#307 ラウンド 1 の reviewer 実行終了を示す [Cycle] の行（96 行目）を確認。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]。後始末で孤立した dummy subscriber 1 プロセス（PID 30224）を停止し、終了を確認した。"
+        }
+      ],
+      "flaky": [
+        "初回（20261201-112707-review-event-flow）は #307 の LaunchReviewerButton が画面の表示範囲外でクリックできなかった。失敗時の前面は PID 36304 の Squirrel Notifier。隔離検査は成功し、再試行では通知を読み取った後にテスト用ウィンドウを最大化してクリックできた。"
+      ]
+    },
+    {
+      "id": "register-while-stopped",
+      "result": "pass",
+      "attempts": 2,
+      "durationSeconds": 50,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "購読停止後に StartButton が有効。確認ダイアログの PrimaryButton をクリック後、StopButton が有効になった（20261201-112935-register-while-stopped）。"
+        },
+        {
+          "kind": "observation",
+          "path": "observations/subscriber.jsonl",
+          "summary": "call は 1 件。--tool enqueue_review、--url は run.gatewayUrl と一致。--args は owner=fixture-owner、repo=fixture-repository、prNumber=320、reason=opened。exitCode=0。"
+        },
+        {
+          "kind": "log",
+          "path": "data/logs/winui3.log",
+          "summary": "購読再開の State: Running（32 行目）、#320 の Enqueuing review (reason=opened)（34 行目）、enqueue_review call finished. ExitCode=0（35 行目）の順序を確認。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": [
+        "初回（20261201-112913-register-while-stopped）は StopButton が画面の表示範囲外でクリックできなかった。失敗時の前面は PID 33832 の Squirrel Notifier。隔離検査は成功し、再試行ではテスト用ウィンドウを最大化してクリックできた。"
+      ]
+    }
+  ]
+}
