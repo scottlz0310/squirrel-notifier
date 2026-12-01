@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.29.0] - 2026-12-01
 
+MSIX 版を 1 行で削除できる uninstall.ps1 を追加しました。起動中のアプリを更新・削除すると終了せずに残る不具合も修正しています。
+この修正は、この版からの次の更新で反映されます。
+
 ### Added
 
 - MSIX 版のアプリの削除と署名証明書の信頼登録の解除を、PowerShell の 1 行で行える `uninstall.ps1` をリリースに添付する。解除するのは拇印が一致する公開証明書だけで、解除の処理だけを管理者権限で行う。この PC のほかの利用者に MSIX 版が残る場合は、信頼登録を残す。設定とログは残る（[#608](https://github.com/scottlz0310/squirrel-notifier/issues/608)）。
