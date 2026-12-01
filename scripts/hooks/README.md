@@ -1,6 +1,6 @@
 # Git Hooks
 
-このディレクトリには、Lefthook 用の Git フックスクリプトが含まれています。
+このディレクトリには、Lefthook 用の Git フックスクリプトが含まれています。実行する内容と時期は `lefthook.yml` が定義します。
 
 ## フックの種類
 
@@ -11,12 +11,12 @@
 **チェック内容**:
 - ステージングされたファイルの大文字小文字のファイル名競合の検出 (check-case-conflict)
 - ステージングされたファイルのサイズ制限 (check-added-large-files: 最大 1000KB)
-- 不要な末尾の空白 of チェック (trailing-whitespace: markdown ファイルを除く)
+- 不要な末尾の空白のチェック (trailing-whitespace: markdown ファイルを除く)
 - ファイル末尾の改行のチェック (end-of-file-fixer: SVG などを除くテキストファイル)
 - コンフリクトマーカー (`<<<<<<<`, `=======`, `>>>>>>>`) の検出 (check-merge-conflict)
 - プライベートキーや秘密情報の漏洩検知 (detect-private-key)
 - 改行コードのチェック (mixed-line-ending: CRLF 統一。`.sh` は shebang / 文字列比較の正しさのため LF 固定を要求)
-- YAML ファイルのタブインデント検知 (check-yaml)
+- YAML ファイルの構文の検証 (check-yaml: YamlDotNet で解析するため、事前にソリューションのビルドが必要)
 
 ---
 
@@ -82,6 +82,12 @@ git push
 
 ---
 
+## code-behind の行数チェック
+
+`scripts/check-code-behind-size.ps1` も、コミット時に実行します。上限の扱いは `AGENTS.md` の「行数チェック」を参照してください。
+
+---
+
 ## フックのスキップ
 
 緊急時や WIP (Work In Progress) のコミットでフックをスキップする場合:
@@ -132,5 +138,5 @@ dotnet build winui3/SquirrelNotifier.WinUI3.sln -c Release /p:Platform=x64
 
 ## カスタマイズ
 
-フックの動作をカスタマイズするには、`lefthook.yml` を edit してください。
+フックの動作をカスタマイズするには、`lefthook.yml` を編集してください。
 詳細は [Lefthook ドキュメント](https://github.com/evilmartians/lefthook/blob/master/docs/configuration.md) を参照してください。

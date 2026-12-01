@@ -389,7 +389,9 @@ public class ReviewLauncherServiceTests : IDisposable
         }
         else
         {
-            capturedPsi.Environment.Should().NotContainKey(ReviewerWorkspaceLayout.ScratchDirectoryEnvironmentVariable);
+            // テストを実行する環境が同じ変数を持つ場合（レビュー用の起動元など）は、その値がそのまま渡る
+            capturedPsi.Environment.TryGetValue(ReviewerWorkspaceLayout.ScratchDirectoryEnvironmentVariable, out string? passed);
+            passed.Should().Be(Environment.GetEnvironmentVariable(ReviewerWorkspaceLayout.ScratchDirectoryEnvironmentVariable));
             capturedPsi.Environment["TEMP"].Should().NotBe(scratchDirectory);
         }
     }
