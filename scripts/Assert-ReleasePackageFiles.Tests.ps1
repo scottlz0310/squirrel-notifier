@@ -2,7 +2,7 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'Assert-ReleasePackageFiles.ps1')
     function New-TestPackage([string]$Directory) {
         New-Item -ItemType Directory -Path $Directory -Force | Out-Null
-        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer')) {
+        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer', 'install.ps1')) {
             Set-Content (Join-Path $Directory $name) "$name fixture"
             "$((Get-FileHash -LiteralPath (Join-Path $Directory $name)).Hash)  $name"
         }
@@ -23,6 +23,7 @@ Describe '添付する配布物の整合性' {
         @{ Name = 'SquirrelNotifier-1.2.3-x64.msix' }
         @{ Name = 'SquirrelNotifier.appinstaller' }
         @{ Name = 'SquirrelNotifier-signing.cer' }
+        @{ Name = 'install.ps1' }
     ) {
         Add-Content (Join-Path $script:Directory $Name) 'changed'
         { Assert-ReleasePackageFiles -Directory $script:Directory -Version '1.2.3' } | Should -Throw '*checksum が一致しません*'

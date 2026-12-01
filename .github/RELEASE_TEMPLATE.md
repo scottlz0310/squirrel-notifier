@@ -11,9 +11,22 @@
 ### MSIX 版
 MSI 版と MSIX 版は併用できません。MSI 版を使っている場合は、アプリを終了してから、先にアンインストールしてください（[乗り換え手順](https://github.com/scottlz0310/squirrel-notifier/blob/main/docs/msix.md#乗り換え)）。
 
-1. `SquirrelNotifier-signing.cer` をダウンロードし、管理者の PowerShell で信頼登録します（マシンごとに 1 回）。
+<!-- /after -->
+<!-- after: 0.27.1 -->
+管理者ではない PowerShell で、次の 1 行を実行します。署名の証明書が未登録の場合だけ、管理者の確認が表示されます。以降の更新は、アプリ内で適用できます。
+
+```powershell
+iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1).Content).TrimStart([char]0xFEFF))
+```
+
+実行する前に内容を確認する場合は、[導入の手順](https://github.com/scottlz0310/squirrel-notifier/blob/main/docs/msix.md#導入)を参照してください。
+
+#### 手動で導入する場合
+<!-- /after -->
+<!-- after: 0.26.1 -->
+1. `SquirrelNotifier-signing.cer` をダウンロードし、管理者の PowerShell で信頼登録します（マシンごとに 1 回）。ダウンロード先が「ダウンロード」フォルダでない場合は、パスを置き換えます。
    ```powershell
-   Import-Certificate -FilePath .\SquirrelNotifier-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+   Import-Certificate -FilePath "$env:USERPROFILE\Downloads\SquirrelNotifier-signing.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople
    ```
 2. 管理者ではない PowerShell で導入します。以降の更新は、アプリ内で適用できます。
    ```powershell

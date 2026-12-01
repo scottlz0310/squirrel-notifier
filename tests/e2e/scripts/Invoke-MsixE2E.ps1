@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    使い捨ての鍵で MSIX に署名し、.appinstaller からの導入、起動、削除を検証します（#569）。
+    使い捨ての鍵で MSIX に署名し、install.ps1 での信頼登録と導入、起動、削除を検証します（#569、#601）。
 
 .DESCRIPTION
     公開の工程と同じ Complete-ReleasePackage.ps1 と Assert-ReleaseMsix.ps1 を、使い捨ての証明書と
@@ -143,7 +143,29 @@ function New-SignedMsixRelease([string]$Version, [string]$ProductVersion, [strin
     Assert-ReleasePackageFiles -Directory $release -Version $Version
     Assert-ReleaseMsix -Directory $release -Version $Version -ProductVersion $ProductVersion -ReleaseBaseUri $ReleaseBaseUri `
         -ExtractDirectory (Join-Path $run 'extract') -CertificatePath $CertificatePath
-    Copy-Item -LiteralPath (Join-Path $release $names.AppInstaller) -Destination (Join-Path $www 'latest\download')
+    foreach ($name in @($names.AppInstaller, $names.Certificate, $names.InstallScript)) {
+        Copy-Item -LiteralPath (Join-Path $release $name) -Destination (Join-Path $www 'latest\download')
+    }
+}
+
+# 利用者の手順と同じく、取得した内容を iex で実行する。実行環境は管理者のため、昇格の確認は出ない。
+# 出力の日本語は実行環境の文字コードで失われうるため、合否は出力ではなく状態で判定する。
+function Invoke-InstallScriptOneLiner([string]$Shell, [string]$Uri) {
+    $command = "iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing $Uri).Content).TrimStart([char]0xFEFF))"
+    $output = (& $Shell -NoProfile -NonInteractive -Command $command *>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "install.ps1 の 1 行での実行に失敗しました（$Shell）: $(Hide-Id $output)" }
+}
+
+# 内容を確認してから実行する手順と同じく、ダウンロードしたファイルを実行する。
+function Invoke-InstallScriptFile([string]$Shell, [string]$Uri, [string]$Path) {
+    Invoke-WebRequest -Uri $Uri -OutFile $Path
+    $output = (& $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Path *>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "ダウンロードした install.ps1 の実行に失敗しました（$Shell）: $(Hide-Id $output)" }
+}
+
+function Get-AppInstallerRequestCount {
+    if (-not (Test-Path -LiteralPath $serverLog)) { return 0 }
+    return @(Get-Content -LiteralPath $serverLog | Where-Object { $_ -like '*.appinstaller *' }).Count
 }
 
 try {
@@ -167,7 +189,6 @@ try {
     $observations.Add([ordered]@{ phase = 'sign-and-verify'; version = $version; productVersion = $productVersion })
 
     $publicCertificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certificatePath)
-    $trusted = Add-TrustedPeopleCertificate -Certificate $publicCertificate
     $server = Start-Process -FilePath 'pwsh' -PassThru -WindowStyle Hidden -ArgumentList @(
         '-NoProfile', '-File', "`"$(Join-Path $PSScriptRoot 'Start-LocalPackageServer.ps1')`"",
         '-Root', "`"$www`"", '-Port', $port, '-LogPath', "`"$serverLog`"")
@@ -177,9 +198,16 @@ try {
         try { (Invoke-WebRequest -Uri $appInstallerUri -Method Head -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
     } 30 '配信サーバーの起動'
 
-    Add-AppxPackage -AppInstallerFile $appInstallerUri
-    $package = Get-InstalledPackage
-    if ($null -ne $package) { $installedPackage = $package.PackageFullName }
+    # 信頼登録と導入は、公開するスクリプトで行う。使い捨ての証明書のため、後始末で必ず登録を解除する。
+    $trusted = $true
+    $scriptUri = "$releaseBaseUri/latest/download/$($names.InstallScript)"
+    $windowsPowerShell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    try { Invoke-InstallScriptOneLiner -Shell $windowsPowerShell -Uri $scriptUri }
+    finally {
+        # 開始時に無いことを確かめているため、実行の後にあるパッケージは、失敗した場合もこの試験が導入したもの
+        $package = Get-InstalledPackage
+        if ($null -ne $package) { $installedPackage = $package.PackageFullName }
+    }
     if ($null -eq $package -or $package.Version -ne "$version.0" -or "$($package.Status)" -ne 'Ok') {
         throw "MSIX の導入結果が期待と一致しません: version=$($package.Version) status=$($package.Status)"
     }
@@ -187,6 +215,14 @@ try {
     $recorded = Get-AppInstallerUri
     if ($recorded -cne $appInstallerUri) { throw "記録された配信先が固定 URL と一致しません: $recorded" }
     $observations.Add([ordered]@{ phase = 'install'; version = "$($package.Version)"; payloadFiles = $files; hashesMatch = $true; appInstallerUriRecorded = $true })
+
+    # 導入済みの環境での再実行（署名の証明書を更新した場合の手順）は、導入し直さない
+    $requests = Get-AppInstallerRequestCount
+    Invoke-InstallScriptOneLiner -Shell 'pwsh' -Uri $scriptUri
+    Invoke-InstallScriptFile -Shell $windowsPowerShell -Uri $scriptUri -Path (Join-Path $run $names.InstallScript)
+    if ((Get-AppInstallerRequestCount) -ne $requests) { throw '導入済みの環境で、install.ps1 が導入をやり直しました。' }
+    if (@(Get-InstalledPackage).PackageFullName -cne $installedPackage) { throw 'install.ps1 の再実行で、導入済みのパッケージが変わりました。' }
+    $observations.Add([ordered]@{ phase = 'install-script-rerun'; installSkipped = $true })
 
     # 実 subscriber・認証・外部接続を起動しない。公開状態が作られるのは WinUI の OnLaunched 後。
     # 開始の確認の後にほかで作られていた場合は、ここで失敗させて中身に触れない（-Force を付けない）。

@@ -5,7 +5,9 @@ BeforeAll {
     function Remove-AppxPackage { param($Package) }
     function Test-Administrator { }
     function New-SignedMsixRelease { param($Version, $ProductVersion, $ReleaseBaseUri, $CertificatePath) }
-    function Add-TrustedPeopleCertificate { param($Certificate) }
+    function Invoke-InstallScriptOneLiner { param($Shell, $Uri) }
+    function Invoke-InstallScriptFile { param($Shell, $Uri, $Path) }
+    function Get-AppInstallerRequestCount { }
     function Remove-TrustedPeopleCertificate { param($Certificate) }
     function Assert-InstalledPayload { param($PayloadDirectory, $InstallDirectory) }
     function Get-AppInstallerUri { }
@@ -39,6 +41,7 @@ Describe 'MSIX の E2E の後始末' {
         Mock Test-Administrator { $true }
         Mock Get-AppxPackage { if ($global:MsixE2ETest.OtherInstalled) { [pscustomobject]@{ PackageFullName = 'other' } } }
         Mock Add-AppxPackage { }
+        Mock Invoke-InstallScriptOneLiner { }
         Mock Remove-AppxPackage { }
         Mock Get-Process { }
         Mock Stop-Process { }
@@ -82,6 +85,7 @@ Describe 'MSIX の E2E の後始末' {
         $LASTEXITCODE | Should -Be 1
         (Get-Content -LiteralPath (Join-Path $script:Artifacts 'msix.json') -Raw | ConvertFrom-Json).failure | Should -BeLike $Message
         if ($Case -eq 'data') { Get-Content -LiteralPath (Join-Path $script:Data 'settings.json') | Should -Be 'user settings' }
+        Should -Invoke Invoke-InstallScriptOneLiner -Times 0 -Exactly
         Should -Invoke Add-AppxPackage -Times 0 -Exactly
         Should -Invoke Remove-AppxPackage -Times 0 -Exactly
         Should -Invoke Stop-Process -Times 0 -Exactly
@@ -100,7 +104,6 @@ Describe 'MSIX の E2E の後始末' {
             $global:MsixE2ETest.Process = $process
 
             Mock New-SignedMsixRelease { New-TestSigningCertificate -CertificatePath $CertificatePath | Out-Null }
-            Mock Add-TrustedPeopleCertificate { $true }
             Mock Remove-TrustedPeopleCertificate { }
             Mock Start-Process {
                 $server = [pscustomobject]@{ HasExited = $false; ExitCode = 0 }
@@ -110,7 +113,12 @@ Describe 'MSIX の E2E の後始末' {
             }
             Mock Wait-Until { if (-not (& $Probe)) { throw $Failure } }
             Mock Invoke-WebRequest { [pscustomobject]@{ StatusCode = 200 } }
-            Mock Add-AppxPackage { $global:MsixE2ETest.Installed = $true; $global:MsixE2ETest.Uri = $AppInstallerFile }
+            Mock Invoke-InstallScriptOneLiner {
+                $global:MsixE2ETest.Installed = $true
+                $global:MsixE2ETest.Uri = $Uri -replace 'install\.ps1$', 'SquirrelNotifier.appinstaller'
+            }
+            Mock Invoke-InstallScriptFile { }
+            Mock Get-AppInstallerRequestCount { 1 }
             Mock Get-AppxPackage {
                 $state = $global:MsixE2ETest
                 if ($state.Installed) {
@@ -137,10 +145,33 @@ Describe 'MSIX の E2E の後始末' {
             $result.failure | Should -BeNullOrEmpty
             $result.cleanupErrors | Should -BeNullOrEmpty
             $LASTEXITCODE | Should -Be 0
-            $result.observations.phase | Should -Be @('sign-and-verify', 'install', 'launch', 'remove')
+            $result.observations.phase | Should -Be @('sign-and-verify', 'install', 'install-script-rerun', 'launch', 'remove')
             Test-Path -LiteralPath $script:Data | Should -BeFalse
             Should -Invoke Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -ceq 'package_full_name' }
             Should -Invoke Remove-TrustedPeopleCertificate -Times 1 -Exactly
+        }
+
+        It '導入のスクリプトが導入の後に失敗した場合も、パッケージと信頼登録を残さない' {
+            Mock Invoke-InstallScriptOneLiner { $global:MsixE2ETest.Installed = $true; throw 'install.ps1 の実行に失敗しました' }
+            $arguments = $script:Arguments
+
+            & $script:ScriptPath @arguments 6> $null
+
+            $LASTEXITCODE | Should -Be 1
+            Should -Invoke Remove-AppxPackage -Times 1 -Exactly -ParameterFilter { $Package -ceq 'package_full_name' }
+            Should -Invoke Remove-TrustedPeopleCertificate -Times 1 -Exactly
+        }
+
+        It '導入済みの環境でスクリプトが導入をやり直した場合は失敗する' {
+            $global:MsixE2ETest.Requests = 0
+            Mock Get-AppInstallerRequestCount { $global:MsixE2ETest.Requests++; $global:MsixE2ETest.Requests }
+            $arguments = $script:Arguments
+
+            & $script:ScriptPath @arguments 6> $null
+
+            $LASTEXITCODE | Should -Be 1
+            (Get-Content -LiteralPath (Join-Path $script:Artifacts 'msix.json') -Raw | ConvertFrom-Json).failure |
+                Should -BeLike '*導入をやり直しました*'
         }
 
         It '削除に成功した後に同じパッケージが現れても、後始末で削除しない' {

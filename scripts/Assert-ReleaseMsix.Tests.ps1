@@ -42,6 +42,9 @@ Describe '配布する MSIX の検証' {
         Copy-Item -LiteralPath $script:Committed -Destination (Join-Path $script:Directory 'SquirrelNotifier-signing.cer')
         $script:AppInstaller = Join-Path $script:Directory 'SquirrelNotifier.appinstaller'
         [IO.File]::WriteAllText($script:AppInstaller, (Get-AppInstallerContent -Version '1.2.3' -ReleaseBaseUri 'https://github.com/owner/repo/releases'))
+        $script:InstallScript = Join-Path $script:Directory 'install.ps1'
+        $content = Get-InstallScriptContent -Version '1.2.3' -ReleaseBaseUri 'https://github.com/owner/repo/releases' -CertificatePath $script:Committed
+        [IO.File]::WriteAllBytes($script:InstallScript, (Get-InstallScriptBytes -Content $content))
         $global:ReleaseMsixTestThumbprint = $script:Key.Thumbprint
         Mock Add-TrustedPeopleCertificate { $true }
         Mock Remove-TrustedPeopleCertificate { }
@@ -69,6 +72,7 @@ Describe '配布する MSIX の検証' {
         @{ Case = 'no-manifest'; Message = '*一意に存在しません: AppxManifest.xml*' }
         @{ Case = 'no-executable'; Message = '*一意に存在しません: SquirrelNotifier.WinUI3.exe*' }
         @{ Case = 'appinstaller'; Message = '*.appinstaller の内容が*' }
+        @{ Case = 'install-script'; Message = '*install.ps1 の内容が*' }
     ) {
         $arguments = @{}
         $rebuild = {
@@ -86,6 +90,7 @@ Describe '配布する MSIX の検証' {
             'product-version' { $arguments.ProductVersion = '0.0.0+other' }
             'no-manifest' { & $rebuild (Get-TestManifest) @('AppxManifest.xml') }
             'no-executable' { & $rebuild (Get-TestManifest) @('SquirrelNotifier.WinUI3.exe') }
+            'install-script' { Add-Content -LiteralPath $script:InstallScript -Value '# changed' }
             'appinstaller' { [IO.File]::WriteAllText($script:AppInstaller, (Get-AppInstallerContent -Version '1.2.3' -ReleaseBaseUri 'https://example.invalid/releases')) }
         }
 
