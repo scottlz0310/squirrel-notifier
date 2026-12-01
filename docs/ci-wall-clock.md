@@ -133,6 +133,17 @@ CodeQL を `codeql.yml` に分けた。
 - `CI` の壁時計は `distribution-e2e` で決まるため、分離では変わらない（短縮は #612）
 - `CI` の job から `security-scan` はなくなる。以降の節の `security-scan` は、分離の前の記録である
 
+### 移行後の確認
+
+`main` に以前の構成（`.github/workflows/ci.yml:security-scan`）の解析の記録が残る間、PR の CodeQL の集約チェックは
+「構成が見つからない」として `neutral` になり、その PR で増えたアラートを判定できない。
+
+1. 分離をマージした後、`main` に `/language:csharp` と `/language:actions` の新しい解析が登録されたことを確認する
+2. 以前の構成の記録を削除する（[古い構成の削除](https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts#removing-stale-configurations-and-alerts-from-a-branch)。
+   記録の削除は取り消せないため、削除の前に開いているアラートがないことを確認する）
+3. 次の PR で、警告が消えて差分の判定ができることを確認する
+4. C# の解析が全ファイルを対象にしたこと（ログの `CodeQL scanned`）と、週次の定期実行を確認する
+
 ## 実施した削減
 
 | 施策 | 対象 | 根拠 |

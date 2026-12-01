@@ -72,11 +72,12 @@ jobs:
         run: dotnet build ${{ env.SOLUTION_PATH }} --configuration Release --no-restore /p:Platform=x64 /p:IncludeWindowsSdkBuildTools=false
 
       # ソリューションに含まれない E2E の実行プログラムとダミーも解析する。
+      # HeadlessE2E が参照するアプリ本体は上でビルド済みのため、参照先はビルドし直さない。
       - name: Build E2E projects for CodeQL
         shell: pwsh
         run: |
           foreach ($project in @(Get-ChildItem -Path tests -Recurse -Filter *.csproj)) {
-            dotnet build $project.FullName --configuration Release /p:Platform=x64 /p:IncludeWindowsSdkBuildTools=false
+            dotnet build $project.FullName --configuration Release /p:Platform=x64 /p:IncludeWindowsSdkBuildTools=false /p:BuildProjectReferences=false
             if ($LASTEXITCODE -ne 0) { throw "ビルドに失敗しました: $($project.Name)" }
           }
 
