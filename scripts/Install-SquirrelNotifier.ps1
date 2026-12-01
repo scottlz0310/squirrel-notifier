@@ -91,7 +91,7 @@ function Install-SquirrelNotifier {
             param($Arguments)
             # 昇格するプロセスは、PATH の検索に頼らず、Windows PowerShell の場所を指定する
             $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            Start-Process -FilePath $shell -ArgumentList $Arguments -Verb RunAs -WindowStyle Hidden -Wait
+            (Start-Process -FilePath $shell -ArgumentList $Arguments -Verb RunAs -WindowStyle Hidden -Wait -PassThru).ExitCode
         },
         [scriptblock]$GetPackage = { param($Name, $Publisher) Get-AppxPackage -Name $Name -Publisher $Publisher },
         [scriptblock]$AddPackage = { param($Uri) Add-AppxPackage -Path $Uri -AppInstallerFile }
@@ -125,10 +125,15 @@ function Install-SquirrelNotifier {
             Write-Host '公開証明書を「ローカル コンピューター」の「信頼されたユーザー」へ登録します。管理者の確認が表示されます。'
             $command = Get-SquirrelNotifierTrustCommand -CertificatePath $certificatePath -Thumbprint $Setting.CertificateThumbprint
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-            & $Elevate @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
-            # 昇格したプロセスの終了コードではなく、登録の結果そのものを確かめる
+            $detail = ''
+            # 管理者の確認を取り消すと昇格の呼び出し自体が失敗するため、理由を控えて、登録の結果で判定する
+            try {
+                $exitCode = & $Elevate @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
+                $detail = "（昇格した処理の終了コード: $exitCode）"
+            }
+            catch { $detail = "（$($_.Exception.Message)）" }
             if (@(& $GetTrustedThumbprint) -notcontains $Setting.CertificateThumbprint) {
-                throw '公開証明書を登録できませんでした。管理者の確認で「はい」を選んで、実行し直してください。'
+                throw "公開証明書を登録できませんでした。管理者の確認で「はい」を選んで、実行し直してください。$detail"
             }
         }
     }

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - レビューの公開状態と statusline のサマリのテストが、ファイルの読み取りと置き換えの競合でまれに失敗する不具合を修正した。製品の動作は変わらない。
 - 実デスクトップ E2E ランブックで、ボタンが表示範囲の外になって操作に失敗することがある不具合を修正した。UIA のツールに最大化を追加し、操作の前にテスト用ウィンドウを最大化する。製品の動作は変わらない（[#606](https://github.com/scottlz0310/squirrel-notifier/issues/606)）。
 - レビュー起動の完了を受け取った直後に次を起動すると、前の実行が残っている扱いで「A review action is already running.」と拒否されることがある不具合を修正した。実行中の状態を戻してから、完了を通知する（[#617](https://github.com/scottlz0310/squirrel-notifier/issues/617)）。
+- `install.ps1` の管理者の確認を取り消した場合に、実行し直す案内が表示されず、Windows のエラーだけで終了する不具合を修正した。案内と、取り消しの理由または昇格した処理の終了コードを表示する（[#610](https://github.com/scottlz0310/squirrel-notifier/issues/610)）。
 
 ## [0.28.0] - 2026-12-01
 
