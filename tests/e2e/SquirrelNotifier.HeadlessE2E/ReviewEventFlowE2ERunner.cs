@@ -28,6 +28,9 @@ internal static class ReviewEventFlowE2ERunner
     private const int _pullRequestNumber = 307;
     private const int _expectedEventCount = 5;
 
+    // Windows は、これより長い作業ディレクトリではプロセスを起動できない（#595）
+    private const int _maxWorkingDirectoryLength = 258;
+
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -257,6 +260,7 @@ internal static class ReviewEventFlowE2ERunner
                 .WaitForEventsAsync(cancellationToken)
                 .ConfigureAwait(false);
             AssertReviewEvents(reviewEvents, caseId, assertions);
+            EnsureWorkingDirectoriesCanStart(reviewEvents, caseSettingsDirectory);
 
             IReadOnlyList<SubscriberObservation> observationsBeforeStop = ReadSubscriberObservations()
                 .Skip(subscriberObservationStart)
@@ -670,20 +674,13 @@ internal static class ReviewEventFlowE2ERunner
         List<string> assertions)
     {
         bool[] matched = new bool[launcherObservations.Count];
-        string reviewerRoot = Path.Combine(caseSettingsDirectory, "launcher-workspace", "reviewer");
 
         foreach (ReviewEvent reviewEvent in reviewEvents)
         {
             string[] expectedArguments = BuildLauncherArguments(reviewEvent);
 
-            // reviewer の作業ディレクトリは PR 単位（#403）。製品の組み立て規則を呼ばずに契約として明示する。
             // 大文字小文字の正規化は下の OrdinalIgnoreCase 比較では観測できないため、単体テストで固定する.
-            string[] repositoryParts = reviewEvent.Repository.Split('/');
-            string expectedWorkingDirectory = Path.GetFullPath(Path.Combine(
-                reviewerRoot,
-                repositoryParts[0],
-                repositoryParts[1],
-                reviewEvent.PrNumber.ToString(CultureInfo.InvariantCulture)));
+            string expectedWorkingDirectory = BuildExpectedWorkingDirectory(caseSettingsDirectory, reviewEvent);
             int matchingIndex = -1;
             for (int index = 0; index < launcherObservations.Count; index++)
             {
@@ -716,6 +713,34 @@ internal static class ReviewEventFlowE2ERunner
             matched.All(static value => value),
             assertions,
             $"{caseId}: launcher 観測に期待外の invocation を含めない");
+    }
+
+    // reviewer の作業ディレクトリは PR 単位（#403）。製品の組み立て規則を呼ばずに契約として明示する.
+    private static string BuildExpectedWorkingDirectory(string caseSettingsDirectory, ReviewEvent reviewEvent)
+    {
+        string[] repositoryParts = reviewEvent.Repository.Split('/');
+        return Path.GetFullPath(Path.Combine(
+            caseSettingsDirectory,
+            "launcher-workspace",
+            "reviewer",
+            repositoryParts[0],
+            repositoryParts[1],
+            reviewEvent.PrNumber.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    // 起動できない場合は launcher の観測が足りなくなるだけで原因が分からないため、待つ前に失敗させる.
+    private static void EnsureWorkingDirectoriesCanStart(
+        IReadOnlyList<ReviewEvent> reviewEvents,
+        string caseSettingsDirectory)
+    {
+        int longest = reviewEvents.Max(
+            reviewEvent => BuildExpectedWorkingDirectory(caseSettingsDirectory, reviewEvent).Length);
+        if (longest > _maxWorkingDirectoryLength)
+        {
+            throw new ContractE2EFailureException(
+                "TEST_HARNESS_FAILED",
+                $"launcher の作業ディレクトリが {longest} 文字で、Windows でプロセスを起動できる長さ（{_maxWorkingDirectoryLength} 文字）を超えます。RUNNER_TEMP を {longest - _maxWorkingDirectoryLength} 文字以上短くしてください。");
+        }
     }
 
     private static string[] BuildLauncherArguments(ReviewEvent reviewEvent)

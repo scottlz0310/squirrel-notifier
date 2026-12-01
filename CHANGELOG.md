@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 配布物の E2E が、公開状態（`review-status.json`）の置き換えと読み取りの競合でまれに失敗する不具合を修正した。共有違反の場合は期限まで読み直す（[#585](https://github.com/scottlz0310/squirrel-notifier/issues/585)）。
 - 実デスクトップ E2E ランブックを実行するための git の作業ツリーが、リポジトリの隣に残る不具合を修正した。別の作業ツリーは専用のスクリプトで一時フォルダに作成・削除し、ほかの場所の作業ツリーではランブックを開始できないようにした（[#587](https://github.com/scottlz0310/squirrel-notifier/issues/587)）。
 - reviewer の実行中に再レビューが届いた場合のテストが、通知の順序の競合でまれに失敗する不具合を修正した。製品の動作は変わらない。
+- headless E2E の `review-event-flow` が、長い `RUNNER_TEMP` では原因の分からない件数不足で失敗する不具合を修正した。作業ディレクトリが Windows の上限を超える場合は、短くする文字数を示して失敗する（[#595](https://github.com/scottlz0310/squirrel-notifier/issues/595)）。
 
 ## [0.27.1] - 2026-11-29
 

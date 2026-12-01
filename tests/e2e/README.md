@@ -21,6 +21,9 @@ retry なしで実行します。scenario ごとに RUNNER_TEMP 配下の専用 
 かかわらず cleanup と artifact 検査を行います。cleanup が失敗した場合は残りの scenario を
 実行しません。
 
+`review-event-flow` は、RUNNER_TEMP の下の深いフォルダを launcher の作業ディレクトリにします。
+Windows でプロセスを起動できる長さを超える場合は、短くする文字数を示して失敗します（#595）。
+
 ## Scenario
 
 | ID | 境界 |
