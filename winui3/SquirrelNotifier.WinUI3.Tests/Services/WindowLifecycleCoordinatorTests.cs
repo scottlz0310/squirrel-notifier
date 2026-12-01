@@ -2,7 +2,9 @@
 // Copyright (c) PlaceholderCompany. All rights reserved.
 // </copyright>
 
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using FluentAssertions;
 using SquirrelNotifier.WinUI3.Services;
 using Xunit;
@@ -11,38 +13,123 @@ namespace SquirrelNotifier.WinUI3.Tests.Services;
 
 public sealed class WindowLifecycleCoordinatorTests
 {
+    private static readonly string[] _expectedActions =
+        ["unsubscribe", "dispose first", "dispose second", "close", "release"];
+
     [Fact]
     public void RequestExit_ShouldRunCleanupBeforeClosingAndReleaseResourcesAfterClosing()
     {
         List<string> actions = [];
-        WindowLifecycleCoordinator coordinator = CreateCoordinator(actions);
+        WindowLifecycleCoordinator coordinator = CreateCoordinator(actions, out _);
 
         coordinator.IsExitRequested.Should().BeFalse();
 
         coordinator.RequestExit();
 
         coordinator.IsExitRequested.Should().BeTrue();
-        actions.Should().Equal("unsubscribe", "dispose", "close", "release");
+        actions.Should().Equal(_expectedActions);
     }
 
     [Fact]
     public void RequestExit_ShouldIgnoreSubsequentRequests()
     {
         List<string> actions = [];
-        WindowLifecycleCoordinator coordinator = CreateCoordinator(actions);
+        WindowLifecycleCoordinator coordinator = CreateCoordinator(actions, out _);
 
         coordinator.RequestExit();
         coordinator.RequestExit();
 
-        actions.Should().Equal("unsubscribe", "dispose", "close", "release");
+        actions.Should().Equal(_expectedActions);
     }
 
-    private static WindowLifecycleCoordinator CreateCoordinator(List<string> actions)
+    [Fact]
+    public void RequestExit_ShouldRecordEachStageBeforeRunningIt()
     {
+        List<string> actions = [];
+        WindowLifecycleCoordinator coordinator = CreateCoordinator(actions, out List<string> logs);
+
+        coordinator.RequestExit();
+
+        logs.Should().HaveCount(7);
+        logs[0].Should().Be("[INFO] 終了処理を始めます: アプリの終了の要求");
+        logs.Should().Contain(message => message.StartsWith("[INFO] 終了処理: イベントの購読を解除", StringComparison.Ordinal))
+            .And.Contain(message => message.StartsWith("[INFO] 終了処理: 資源を破棄: 1 番目", StringComparison.Ordinal))
+            .And.Contain(message => message.StartsWith("[INFO] 終了処理: 資源を破棄: 2 番目", StringComparison.Ordinal))
+            .And.Contain(message => message.StartsWith("[INFO] 終了処理: ウィンドウを閉じる（", StringComparison.Ordinal))
+            .And.Contain(message => message.StartsWith("[INFO] 終了処理: ウィンドウを閉じた後の解放", StringComparison.Ordinal))
+            .And.Contain(message => message.StartsWith("[INFO] 終了処理: 終了の要求の処理が戻りました", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RequestExit_ShouldReportTheStageThatNeverReturned()
+    {
+        List<string> logs = [];
+        ManualTimeProvider time = new();
+        using ExitDiagnostics diagnostics = new(
+            message =>
+            {
+                logs.Add(message);
+                return Task.CompletedTask;
+            },
+            time,
+            () => "ウィンドウ 2 件");
+        WindowLifecycleCoordinator coordinator = new(
+            diagnostics,
+            () => { },
+            [("止まる資源", () => time.Timers[0].Fire())],
+            () => { },
+            () => { });
+
+        coordinator.RequestExit();
+
+        logs.Should().Contain(message => message.Contains("最後の段階: 資源を破棄: 止まる資源。ウィンドウ 2 件", StringComparison.Ordinal));
+    }
+
+    private static WindowLifecycleCoordinator CreateCoordinator(List<string> actions, out List<string> logs)
+    {
+        List<string> written = [];
+        logs = written;
+        ExitDiagnostics diagnostics = new(
+            message =>
+            {
+                written.Add(message);
+                return Task.CompletedTask;
+            },
+            TimeProvider.System,
+            () => "状態");
         return new WindowLifecycleCoordinator(
+            diagnostics,
             () => actions.Add("unsubscribe"),
-            () => actions.Add("dispose"),
+            [
+                ("1 番目", () => actions.Add("dispose first")),
+                ("2 番目", () => actions.Add("dispose second")),
+            ],
             () => actions.Add("close"),
             () => actions.Add("release"));
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public List<ManualTimer> Timers { get; } = [];
+
+        public override System.Threading.ITimer CreateTimer(System.Threading.TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ManualTimer timer = new(callback, state);
+            Timers.Add(timer);
+            return timer;
+        }
+    }
+
+    private sealed class ManualTimer(System.Threading.TimerCallback callback, object? state) : System.Threading.ITimer
+    {
+        public void Fire() => callback(state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

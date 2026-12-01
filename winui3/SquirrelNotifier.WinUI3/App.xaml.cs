@@ -33,6 +33,7 @@ public partial class App : Application
     private readonly RateLimitFileService _rateLimitFileService;
     private readonly StatuslineSummaryService _statuslineSummaryService;
     private readonly ReviewStatusService _reviewStatusService;
+    private readonly ExitDiagnostics _exitDiagnostics;
 
     public App(ExtendedActivationKind activationKind)
     {
@@ -84,6 +85,7 @@ public partial class App : Application
         _reviewRegistrationService = new ReviewRegistrationService(_subscriptionService, enqueueReviewService);
         _rateLimitReminderService = new RateLimitReminderService(_notificationService);
         _rateLimitFileService = new RateLimitFileService(_settingsService.SettingsDirectory);
+        _exitDiagnostics = new ExitDiagnostics(_loggingService.WriteAsync, TimeProvider.System, ProcessStateDescriber.Describe);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -91,7 +93,7 @@ public partial class App : Application
         bool showWindow = LaunchWindowPolicy.ShouldShowWindow(Environment.GetCommandLineArgs(), _activationKind);
         _ = _loggingService.WriteAsync(LaunchWindowPolicy.DescribeLaunch(_activationKind, showWindow));
 
-        _window = new MainWindow(_subscriptionService, _loggingService, _settingsService, _autoUpdateService, _notificationService, _launcherService, new UrlOpener(), new FileOpener(), new ClipboardService(), new WindowIconService(), _autoStartService, _reviewRegistrationService, _rateLimitReminderService, _rateLimitFileService, _reviewEventCleanupCoordinator, _reviewCycleCoordinator, _workspaceCleanupService, showWindow);
+        _window = new MainWindow(_subscriptionService, _loggingService, _settingsService, _autoUpdateService, _notificationService, _launcherService, new UrlOpener(), new FileOpener(), new ClipboardService(), new WindowIconService(), _autoStartService, _reviewRegistrationService, _rateLimitReminderService, _rateLimitFileService, _reviewEventCleanupCoordinator, _reviewCycleCoordinator, _workspaceCleanupService, _exitDiagnostics, showWindow);
         _window.Closed += OnWindowClosed;
 
         _window.Activate();
@@ -111,13 +113,17 @@ public partial class App : Application
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
         Program.Reactivated -= OnReactivated;
-        await _statuslineSummaryService.ShutdownAsync().ConfigureAwait(false);
-        await _reviewStatusService.ShutdownAsync().ConfigureAwait(false);
-        await _subscriptionService.DisposeAsync().ConfigureAwait(false);
-        await _reviewEventCleanupCoordinator.DisposeAsync().ConfigureAwait(false);
-        await _workspaceCleanupService.DisposeAsync().ConfigureAwait(false);
-        _autoUpdateService.Dispose();
-        _rateLimitReminderService.Dispose();
+        await new AppShutdownSequence(
+            _exitDiagnostics,
+            [
+                ("statusline のサマリ", _statuslineSummaryService.ShutdownAsync),
+                ("レビュー状態の公開", _reviewStatusService.ShutdownAsync),
+                ("購読", () => _subscriptionService.DisposeAsync().AsTask()),
+                ("レビューイベントの掃除", () => _reviewEventCleanupCoordinator.DisposeAsync().AsTask()),
+                ("reviewer の作業領域の掃除", () => _workspaceCleanupService.DisposeAsync().AsTask()),
+                ("自動更新", AppShutdownSequence.Synchronous(_autoUpdateService.Dispose)),
+                ("レート制限の通知", AppShutdownSequence.Synchronous(_rateLimitReminderService.Dispose)),
+            ]).RunAsync().ConfigureAwait(false);
     }
 
     private void OnReactivated(object? sender, AppActivationArguments e)
