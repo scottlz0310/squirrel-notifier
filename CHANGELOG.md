@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 起動中のアプリを MSIX 版の更新やアンインストールが終了させる場合に、アプリがトレイに隠れたまま残り、約 30 秒後に応答停止（`MoAppHang`）として強制終了されていた不具合を修正した。Windows から終了の通知を受けると、アプリは終了する。閉じる操作でトレイに隠れる動作は変わらない。更新は更新前の版が終了するため、この修正を含む版からの次の更新で反映される（[#607](https://github.com/scottlz0310/squirrel-notifier/issues/607)）。
 - レビューの公開状態と statusline のサマリのテストが、ファイルの読み取りと置き換えの競合でまれに失敗する不具合を修正した。製品の動作は変わらない。
 - 実デスクトップ E2E ランブックで、ボタンが表示範囲の外になって操作に失敗することがある不具合を修正した。UIA のツールに最大化を追加し、操作の前にテスト用ウィンドウを最大化する。製品の動作は変わらない（[#606](https://github.com/scottlz0310/squirrel-notifier/issues/606)）。
+- `install.ps1` の管理者の確認を取り消した場合に、実行し直す案内が表示されず、Windows のエラーだけで終了する不具合を修正した。案内と、取り消しの理由または昇格した処理の終了コードを表示する（[#610](https://github.com/scottlz0310/squirrel-notifier/issues/610)）。
 
 ## [0.28.0] - 2026-12-01
 

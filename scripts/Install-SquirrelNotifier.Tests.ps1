@@ -52,7 +52,11 @@ BeforeAll {
                 Elevate              = {
                     param($Arguments)
                     $state.Elevations += , $Arguments
-                    if ($ElevationSucceeds) { $state.Trusted = $true }
+                    if ($ElevationSucceeds) {
+                        $state.Trusted = $true
+                        return 0
+                    }
+                    2
                 }.GetNewClosure()
                 GetPackage           = {
                     param($Name, $Publisher)
@@ -107,23 +111,32 @@ Describe 'Install-SquirrelNotifier' {
         $harness.State.Added | Should -HaveCount 0
     }
 
-    It '登録できなかった場合は、導入せずに失敗する' {
-        $harness = New-Harness -ElevationSucceeds $false
-        $arguments = $harness.Arguments
-
-        { Install-SquirrelNotifier @arguments 6> $null } | Should -Throw '*登録できませんでした*'
-
-        $harness.State.Added | Should -HaveCount 0
-    }
-
-    It '管理者の確認が取り消された場合は、導入せずに失敗する' {
+    It '登録できなかった場合は、案内と理由を示して、導入せずに失敗する: <Case>' -ForEach @(
+        @{ Case = '管理者の確認の取り消し'; Elevation = { throw 'この操作はユーザーによって取り消されました。' }; Detail = '（この操作はユーザーによって取り消されました。）' }
+        @{ Case = '昇格した処理の失敗'; Elevation = { 2 }; Detail = '（昇格した処理の終了コード: 2）' }
+    ) {
         $harness = New-Harness
         $arguments = $harness.Arguments
-        $arguments.Elevate = { throw 'The operation was canceled by the user.' }
+        $arguments.Elevate = $Elevation
 
-        { Install-SquirrelNotifier @arguments 6> $null } | Should -Throw '*canceled*'
+        { Install-SquirrelNotifier @arguments 6> $null } | Should -Throw "*登録できませんでした。管理者の確認で「はい」を選んで、実行し直してください。$Detail"
 
         $harness.State.Added | Should -HaveCount 0
+        Test-Path -LiteralPath (Split-Path $harness.State.CertificatePath) | Should -BeFalse
+    }
+
+    It '昇格の呼び出しが失敗しても、登録されていれば導入する' {
+        $harness = New-Harness
+        $arguments = $harness.Arguments
+        $state = $harness.State
+        $arguments.Elevate = {
+            $state.Trusted = $true
+            throw '昇格した処理の結果を取得できません。'
+        }.GetNewClosure()
+
+        Install-SquirrelNotifier @arguments 6> $null
+
+        $harness.State.Added | Should -HaveCount 1
     }
 
     It '導入済みの場合は、証明書の登録だけを行う（証明書の更新）' {
