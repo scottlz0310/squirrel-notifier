@@ -97,7 +97,7 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 MSI 版は、Windows の「設定 > アプリ > インストールされているアプリ」で Squirrel Notifier をアンインストールします。自動起動タスクも削除します。
 
-MSIX 版は、管理者ではない PowerShell で次の 1 行を実行すると、アプリの削除と信頼登録の解除を行います（`uninstall.ps1` は v0.28.0 より後のリリースに添付します）。詳しくは [MSIX パッケージ](docs/msix.md#アンインストール)を参照してください。
+MSIX 版は、管理者ではない PowerShell で次の 1 行を実行すると、アプリの削除と信頼登録の解除を行います。この PC のほかの利用者が MSIX 版を使っている場合は、信頼登録を残します（`uninstall.ps1` は v0.28.0 より後のリリースに添付します）。詳しくは [MSIX パッケージ](docs/msix.md#アンインストール)を参照してください。
 
 ```powershell
 iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1).Content).TrimStart([char]0xFEFF))

@@ -38,7 +38,7 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 <!-- /after -->
 <!-- after: 0.28.0 -->
 #### アンインストール
-管理者ではない PowerShell で、次の 1 行を実行します。MSIX 版を削除し、署名の証明書の信頼登録を解除します。管理者の確認は、登録されている場合だけ表示されます。設定とログは残ります。
+管理者ではない PowerShell で、次の 1 行を実行します。MSIX 版を削除し、署名の証明書の信頼登録を解除します（この PC のほかの利用者が MSIX 版を使っている場合は、登録を残します）。管理者の確認は、登録されている場合だけ表示されます。設定とログは残ります。
 
 ```powershell
 iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1).Content).TrimStart([char]0xFEFF))
