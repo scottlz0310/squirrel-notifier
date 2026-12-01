@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -692,6 +693,46 @@ public class ReviewLauncherServiceTests : IDisposable
 
         info.Arguments.Should().NotContain("-c");
         info.Arguments.Should().NotContain("mcp_servers.agent-statusline.enabled=false");
+    }
+
+    // 完了を受け取った側が直後に次を起動しても、前の実行が残っている扱いで拒否しない
+    [Theory]
+    [InlineData("success")]
+    [InlineData("start-failed")]
+    [InlineData("cancelled")]
+    public async Task StartSession_ShouldReleaseRunningStateBeforeCompletion(string scenario)
+    {
+        ConfigureSettings();
+        var runner = new Mock<IProcessRunner>();
+        if (scenario == "start-failed")
+        {
+            runner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Throws(new InvalidOperationException("start failed"));
+        }
+        else
+        {
+            runner.Setup(r => r.Start(It.IsAny<ProcessStartInfo>())).Returns(() => CreateMockProcess(0, string.Empty, string.Empty).Object);
+        }
+
+        var timeProvider = new RunningStateTimeProvider();
+        ReviewLauncherService service = CreateLauncher(runner.Object, timeProvider);
+        timeProvider.IsRunning = () => service.IsRunning;
+        using var cancellation = new CancellationTokenSource();
+        if (scenario == "cancelled")
+        {
+            await cancellation.CancelAsync();
+        }
+
+        AgentExecutionSession session = service.StartSession(CreateReviewEvent($"release-{scenario}"), LauncherRole.Reviewer, cancellation.Token);
+        var events = new List<AgentExecutionEvent>();
+        await foreach (AgentExecutionEvent executionEvent in session.ReadEventsAsync())
+        {
+            events.Add(executionEvent);
+        }
+
+        LauncherResult result = await session.Completion;
+        result.Success.Should().Be(scenario == "success");
+        AgentExecutionEvent completed = events.Single(item => item.Kind == AgentExecutionEventKind.Completed);
+        completed.Timestamp.Should().Be(RunningStateTimeProvider.Released);
     }
 
     [Theory]
@@ -1575,6 +1616,16 @@ public class ReviewLauncherServiceTests : IDisposable
     // ---- #143: 実行イベントのストリーミング ----
 
     // イベント時刻の DI を検証するための固定時刻プロバイダー
+    // 時刻を作る時点で実行中かどうかを、返す値で観測する
+    private sealed class RunningStateTimeProvider : TimeProvider
+    {
+        public static readonly DateTimeOffset Released = DateTimeOffset.UnixEpoch;
+
+        public Func<bool> IsRunning { get; set; } = () => false;
+
+        public override DateTimeOffset GetUtcNow() => IsRunning() ? Released.AddDays(1) : Released;
+    }
+
     private sealed class FixedTimeProvider : TimeProvider
     {
         public static readonly DateTimeOffset FixedNow = new(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
