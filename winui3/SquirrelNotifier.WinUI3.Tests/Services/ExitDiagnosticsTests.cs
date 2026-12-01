@@ -24,7 +24,7 @@ public sealed class ExitDiagnosticsTests
 
         diagnostics.Begin("要求");
         _time.Advance(TimeSpan.FromMilliseconds(1500));
-        diagnostics.Stage("購読の解除");
+        diagnostics.Stage(ExitDiagnostics.RequestLane, "購読の解除");
 
         _logs.Should().Equal(
             "[INFO] 終了処理を始めます: 要求",
@@ -48,33 +48,87 @@ public sealed class ExitDiagnosticsTests
     {
         using ExitDiagnostics diagnostics = Create();
 
-        diagnostics.Stage("後始末: 購読");
+        diagnostics.Stage(ExitDiagnostics.ShutdownLane, "後始末: 購読");
 
         _logs.Should().Equal("[INFO] 終了処理を始めます: 後始末: 購読（開始の記録なし）");
         _time.Timers.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Complete_ShouldLogTheLane()
+    {
+        using ExitDiagnostics diagnostics = Create();
+        diagnostics.Begin("要求");
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        diagnostics.Complete(ExitDiagnostics.ShutdownLane);
+
+        _logs.Should().EndWith("[INFO] 終了処理: 後始末が完了しました（要求から 2.0 秒）");
     }
 
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
     [InlineData(ExitDiagnostics.MaxStallReports)]
-    public void Stall_ShouldReportLastStageAndProcessStateAtEachInterval(int reports)
+    public void Stall_ShouldReportLaneStatusAndProcessStateAtEachInterval(int reports)
     {
         using ExitDiagnostics diagnostics = Create(describeProcess: () => "ウィンドウ 1 件");
         diagnostics.Begin("要求");
-        diagnostics.Stage("ウィンドウを閉じる");
+        diagnostics.Stage(ExitDiagnostics.RequestLane, "ウィンドウを閉じる");
         _logs.Clear();
 
-        for (int i = 1; i <= reports; i++)
-        {
-            _time.Advance(ExitDiagnostics.StallInterval);
-            _time.Timers[0].Fire();
-        }
+        FireStalls(reports);
 
         _logs.Should().HaveCount(reports);
         _logs[^1].Should().StartWith("[WARN] 終了の要求から ")
             .And.Contain($"（{reports}/{ExitDiagnostics.MaxStallReports}）")
-            .And.Contain("最後の段階: ウィンドウを閉じる。ウィンドウ 1 件");
+            .And.Contain("段階の状況: 終了の要求=ウィンドウを閉じる（進行中）。ウィンドウ 1 件");
+    }
+
+    [Fact]
+    public void Stall_ShouldKeepAnUnfinishedLaneVisibleWhenAnotherLaneKeepsGoing()
+    {
+        using ExitDiagnostics diagnostics = Create();
+        diagnostics.Begin("要求");
+        diagnostics.Stage(ExitDiagnostics.RequestLane, "ウィンドウを閉じる");
+
+        // ウィンドウを閉じる処理の中で、非同期の後始末が始まり、その後で要求の側が先に終わる
+        diagnostics.Stage(ExitDiagnostics.ShutdownLane, "後始末: 購読");
+        diagnostics.Stage(ExitDiagnostics.RequestLane, "ウィンドウを閉じた後の解放");
+        diagnostics.Complete(ExitDiagnostics.RequestLane);
+        _logs.Clear();
+
+        FireStalls(1);
+
+        _logs.Should().ContainSingle().Which
+            .Should().Contain("段階の状況: 終了の要求=ウィンドウを閉じた後の解放（完了）、後始末=後始末: 購読（進行中）。");
+    }
+
+    [Fact]
+    public void Stall_ShouldNotMarkALaneCompleteAgainWhenANewStageStarts()
+    {
+        using ExitDiagnostics diagnostics = Create();
+        diagnostics.Begin("要求");
+        diagnostics.Stage(ExitDiagnostics.ShutdownLane, "後始末: A");
+        diagnostics.Complete(ExitDiagnostics.ShutdownLane);
+        diagnostics.Stage(ExitDiagnostics.ShutdownLane, "後始末: B");
+        _logs.Clear();
+
+        FireStalls(1);
+
+        _logs.Should().ContainSingle().Which.Should().Contain("後始末=後始末: B（進行中）");
+    }
+
+    [Fact]
+    public void Stall_ShouldReportWhenNoStageWasRecorded()
+    {
+        using ExitDiagnostics diagnostics = Create();
+        diagnostics.Begin("要求");
+        _logs.Clear();
+
+        FireStalls(1);
+
+        _logs.Should().ContainSingle().Which.Should().Contain("段階の状況: 記録なし。");
     }
 
     [Fact]
@@ -83,24 +137,11 @@ public sealed class ExitDiagnosticsTests
         using ExitDiagnostics diagnostics = Create();
         diagnostics.Begin("要求");
         _logs.Clear();
+
         FireStalls(ExitDiagnostics.MaxStallReports + 3);
 
         _logs.Should().HaveCount(ExitDiagnostics.MaxStallReports);
         _time.Timers[0].IsDisposed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void Complete_ShouldBecomeTheLastStageReportedWhileProcessRemains()
-    {
-        using ExitDiagnostics diagnostics = Create();
-        diagnostics.Begin("要求");
-        diagnostics.Complete();
-        _logs.Clear();
-
-        _time.Advance(ExitDiagnostics.StallInterval);
-        _time.Timers[0].Fire();
-
-        _logs.Should().ContainSingle().Which.Should().Contain("最後の段階: 後始末が完了しました。");
     }
 
     [Fact]

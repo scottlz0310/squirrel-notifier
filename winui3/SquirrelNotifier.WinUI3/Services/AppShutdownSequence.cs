@@ -42,10 +42,10 @@ internal sealed class AppShutdownSequence
     {
         foreach ((string name, Func<Task> run) in _steps)
         {
-            _diagnostics.Stage($"後始末: {name}");
+            _diagnostics.Stage(ExitDiagnostics.ShutdownLane, $"後始末: {name}");
             await run().ConfigureAwait(false);
         }
 
-        _diagnostics.Complete();
+        _diagnostics.Complete(ExitDiagnostics.ShutdownLane);
     }
 }

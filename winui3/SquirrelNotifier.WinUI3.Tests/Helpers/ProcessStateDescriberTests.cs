@@ -4,6 +4,8 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using FluentAssertions;
 using SquirrelNotifier.WinUI3.Helpers;
 using Xunit;
@@ -27,6 +29,40 @@ public sealed class ProcessStateDescriberTests : IDisposable
         state.Should().MatchRegex("(?i)static「診断用ウィンドウ」非表示")
             .And.MatchRegex(@"ウィンドウ \d+ 件: ")
             .And.MatchRegex(@"スレッド \d+ 件。$");
+    }
+
+    // GetWindowText は、同じプロセスのウィンドウへ WM_GETTEXT を同期で送るため、ウィンドウを持つスレッドが止まっていると戻らない。
+    // 終了が遅れている原因が UI スレッドの停止でも、状態を記録できなければならない（#621）
+    [Fact]
+    public async Task Describe_ShouldReturnEvenWhenTheThreadOwningAWindowIsNotProcessingMessages()
+    {
+        using ManualResetEventSlim created = new(false);
+        using ManualResetEventSlim release = new(false);
+        Thread owner = new(() =>
+        {
+            nint window = CreateWindowEx(0, "STATIC", "停止したウィンドウ", 0, 0, 0, 0, 0, nint.Zero, nint.Zero, nint.Zero, nint.Zero);
+            created.Set();
+
+            // メッセージを処理しないまま止まる
+            release.Wait();
+            _ = DestroyWindow(window);
+        });
+        owner.Start();
+        created.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+
+        try
+        {
+            Task<string> describe = Task.Run(ProcessStateDescriber.Describe);
+            Task finished = await Task.WhenAny(describe, Task.Delay(TimeSpan.FromSeconds(5)));
+
+            finished.Should().BeSameAs(describe, "止まったウィンドウがあっても、状態を取得できるはずである");
+            (await describe).Should().Contain("「停止したウィンドウ」");
+        }
+        finally
+        {
+            release.Set();
+            owner.Join(TimeSpan.FromSeconds(5));
+        }
     }
 
     [Fact]

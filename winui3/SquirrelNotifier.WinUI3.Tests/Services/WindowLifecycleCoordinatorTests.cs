@@ -57,7 +57,7 @@ public sealed class WindowLifecycleCoordinatorTests
             .And.Contain(message => message.StartsWith("[INFO] 終了処理: 資源を破棄: 2 番目", StringComparison.Ordinal))
             .And.Contain(message => message.StartsWith("[INFO] 終了処理: ウィンドウを閉じる（", StringComparison.Ordinal))
             .And.Contain(message => message.StartsWith("[INFO] 終了処理: ウィンドウを閉じた後の解放", StringComparison.Ordinal))
-            .And.Contain(message => message.StartsWith("[INFO] 終了処理: 終了の要求の処理が戻りました", StringComparison.Ordinal));
+            .And.Contain(message => message.StartsWith("[INFO] 終了処理: 終了の要求が完了しました", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -82,7 +82,35 @@ public sealed class WindowLifecycleCoordinatorTests
 
         coordinator.RequestExit();
 
-        logs.Should().Contain(message => message.Contains("最後の段階: 資源を破棄: 止まる資源。ウィンドウ 2 件", StringComparison.Ordinal));
+        logs.Should().Contain(message => message.Contains("段階の状況: 終了の要求=資源を破棄: 止まる資源（進行中）。ウィンドウ 2 件", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RequestExit_ShouldKeepReportingShutdownStartedWhileClosingTheWindow()
+    {
+        List<string> logs = [];
+        ManualTimeProvider time = new();
+        using ExitDiagnostics diagnostics = new(
+            message =>
+            {
+                logs.Add(message);
+                return Task.CompletedTask;
+            },
+            time,
+            () => "状態");
+
+        // Close() の中で Closed イベントが発生し、非同期の後始末が始まって、完了しないまま戻る
+        WindowLifecycleCoordinator coordinator = new(
+            diagnostics,
+            () => { },
+            [],
+            () => diagnostics.Stage(ExitDiagnostics.ShutdownLane, "後始末: 購読"),
+            () => { });
+
+        coordinator.RequestExit();
+        time.Timers[0].Fire();
+
+        logs[^1].Should().Contain("段階の状況: 終了の要求=ウィンドウを閉じた後の解放（完了）、後始末=後始末: 購読（進行中）。");
     }
 
     private static WindowLifecycleCoordinator CreateCoordinator(List<string> actions, out List<string> logs)

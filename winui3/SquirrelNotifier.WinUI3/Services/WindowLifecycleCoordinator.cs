@@ -47,18 +47,18 @@ internal sealed class WindowLifecycleCoordinator
 
         _isExitRequested = true;
         _diagnostics.Begin("アプリの終了の要求");
-        _diagnostics.Stage("イベントの購読を解除");
+        _diagnostics.Stage(ExitDiagnostics.RequestLane, "イベントの購読を解除");
         _unsubscribeEventHandlers();
         foreach ((string name, Action dispose) in _ownedResources)
         {
-            _diagnostics.Stage($"資源を破棄: {name}");
+            _diagnostics.Stage(ExitDiagnostics.RequestLane, $"資源を破棄: {name}");
             dispose();
         }
 
-        _diagnostics.Stage("ウィンドウを閉じる");
+        _diagnostics.Stage(ExitDiagnostics.RequestLane, "ウィンドウを閉じる");
         _closeWindow();
-        _diagnostics.Stage("ウィンドウを閉じた後の解放");
+        _diagnostics.Stage(ExitDiagnostics.RequestLane, "ウィンドウを閉じた後の解放");
         _releaseResourcesAfterClose();
-        _diagnostics.Stage("終了の要求の処理が戻りました");
+        _diagnostics.Complete(ExitDiagnostics.RequestLane);
     }
 }

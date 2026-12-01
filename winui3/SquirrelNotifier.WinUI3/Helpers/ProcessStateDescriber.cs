@@ -10,7 +10,8 @@ namespace SquirrelNotifier.WinUI3.Helpers;
 
 /// <summary>
 /// 実行中のプロセスの状態（残っているウィンドウとスレッド数）を、ログ用の 1 行にする（#621）。
-/// 終了が遅れているときに、別のウィンドウが残っているのか、処理が止まっているのかを分けるために使う.
+/// 終了が遅れているときに、別のウィンドウが残っているのか、処理が止まっているのかを分けるために使う。
+/// ウィンドウを持つスレッドが止まっていても戻るよう、ウィンドウへメッセージを送る API（<c>GetWindowText</c> など）は使わない.
 /// </summary>
 internal static class ProcessStateDescriber
 {
@@ -43,9 +44,10 @@ internal static class ProcessStateDescriber
     private static string DescribeWindow(nint window)
     {
         string className = Truncate(ReadText(window, GetClassName));
-        string title = Truncate(ReadText(window, GetWindowText));
+        string title = Truncate(ReadText(window, InternalGetWindowText));
         string visibility = IsWindowVisible(window) ? "表示" : "非表示";
-        return $"{className}「{title}」{visibility}";
+        string responsiveness = IsHungAppWindow(window) ? "・応答なし" : string.Empty;
+        return $"{className}「{title}」{visibility}{responsiveness}";
     }
 
     private static string ReadText(nint window, TextReader reader)
@@ -76,6 +78,12 @@ internal static class ProcessStateDescriber
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(nint window, [Out] char[] text, int capacity);
 
+    // GetWindowText は、同じプロセスのウィンドウに WM_GETTEXT を同期で送るため、ウィンドウを持つスレッドが止まっていると戻らない。
+    // InternalGetWindowText は、メッセージを送らずにウィンドウの文字列を読む
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowText(nint window, [Out] char[] text, int capacity);
+    private static extern int InternalGetWindowText(nint window, [Out] char[] text, int capacity);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsHungAppWindow(nint window);
 }
