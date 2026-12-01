@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - 起動中のアプリを MSIX 版の更新やアンインストールが終了させる場合に、アプリがトレイに隠れたまま残り、約 30 秒後に応答停止（`MoAppHang`）として強制終了されていた不具合を修正した。Windows から終了の通知を受けると、アプリは終了する。閉じる操作でトレイに隠れる動作は変わらない。更新は更新前の版が終了するため、この修正を含む版からの次の更新で反映される（[#607](https://github.com/scottlz0310/squirrel-notifier/issues/607)）。
+- レビューの公開状態と statusline のサマリのテストが、ファイルの読み取りと置き換えの競合でまれに失敗する不具合を修正した。製品の動作は変わらない。
 
 ## [0.28.0] - 2026-12-01
 

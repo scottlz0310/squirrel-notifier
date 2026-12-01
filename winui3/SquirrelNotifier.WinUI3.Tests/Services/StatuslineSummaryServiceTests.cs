@@ -51,7 +51,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
 
         await service.StartAsync();
 
-        JsonNode summary = await ReadSummaryAsync();
+        JsonNode summary = ReadSummary();
         summary["schemaVersion"]!.GetValue<int>().Should().Be(1);
         summary["updatedAt"]!.GetValue<string>().Should().Be("2026-09-26T06:20:00Z");
         summary["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(0);
@@ -75,7 +75,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
 
         await service.ApplyStateAsync(CreateState(status: Enum.Parse<ReviewCycleStatus>(status)));
 
-        JsonNode summary = await ReadSummaryAsync();
+        JsonNode summary = ReadSummary();
         summary["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(expectedWaiting);
         summary["queue"]!["items"]!.AsArray().Should().HaveCount(expectedWaiting);
         summary["activeReviews"]!.AsArray().Should().HaveCount(expectedActive);
@@ -95,7 +95,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
             activeRound: 2,
             activeAgent: "claude"));
 
-        JsonNode summary = await ReadSummaryAsync();
+        JsonNode summary = ReadSummary();
         JsonNode item = summary["queue"]!["items"]![0]!;
         item["repository"]!.GetValue<string>().Should().Be("owner/waiting");
         item["prNumber"]!.GetValue<int>().Should().Be(24);
@@ -118,7 +118,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
         await service.ApplyStateAsync(running);
         await service.ApplyStateAsync(CreateState(status: ReviewCycleStatus.AwaitingReviewer, updatedAt: _initialTime));
 
-        JsonNode summary = await ReadSummaryAsync();
+        JsonNode summary = ReadSummary();
         summary["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(0);
         summary["activeReviews"]!.AsArray().Should().ContainSingle();
     }
@@ -137,7 +137,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
 
         await service.RemoveEventsAsync([removedEventId]);
 
-        JsonNode summary = await ReadSummaryAsync();
+        JsonNode summary = ReadSummary();
         summary["activeReviews"]!.AsArray().Should().HaveCount(expectedActive);
     }
 
@@ -160,7 +160,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
             lastEventId: lastEventIdAfterRemoval,
             updatedAt: _initialTime.AddMinutes(1)));
 
-        JsonNode summary = await ReadSummaryAsync();
+        JsonNode summary = ReadSummary();
         summary["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(expectedWaiting);
         summary["activeReviews"]!.AsArray().Should().BeEmpty();
     }
@@ -188,12 +188,12 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
             await service.ApplyStateAsync(CreateState());
         }
 
-        (await ReadSummaryAsync())["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(0);
+        ReadSummary()["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(0);
         string log = await File.ReadAllTextAsync(Path.Combine(LogDirectory, "winui3.log"));
         log.Should().Contain("[Statusline] サマリを書き出せません");
 
         await service.ApplyStateAsync(CreateState(prNumber: 43));
-        (await ReadSummaryAsync())["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(2);
+        ReadSummary()["queue"]!["totalWaiting"]!.GetValue<int>().Should().Be(2);
     }
 
     [Fact]
@@ -240,8 +240,9 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
     private StatuslineSummaryService CreateService()
         => new(_testDirectory, _reviewCycleCoordinator, _cleanupCoordinator, _loggingService, _timeProvider);
 
-    private async Task<JsonNode> ReadSummaryAsync()
-        => JsonNode.Parse(await File.ReadAllTextAsync(SummaryPath))!;
+    // 書き出しは一時ファイルからの置き換えで、読み取り側がファイルを開いている間は失敗する。非同期の読み取りは、
+    // 続きがスレッドプールを待つ間もファイルを開いたままになり、置き換えの再試行を使い切るため、同期で読む
+    private JsonNode ReadSummary() => JsonNode.Parse(File.ReadAllText(SummaryPath))!;
 
     // 状態変化の通知経由の書き出しは待ち合わせる手段が無いため、内容が期待どおりになるまで待つ
     private async Task<JsonNode> WaitForSummaryAsync(Func<JsonNode, bool> predicate)
@@ -256,7 +257,7 @@ public sealed class StatuslineSummaryServiceTests : IDisposable
                 JsonNode? summary = null;
                 try
                 {
-                    summary = await ReadSummaryAsync();
+                    summary = ReadSummary();
                 }
                 catch (IOException)
                 {
