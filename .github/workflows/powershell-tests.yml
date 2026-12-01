@@ -16,6 +16,8 @@ name: PowerShell Tests
 #   生成する値が定義元に一致することを固定する（#601、#608）。MSI の定義とアプリの判定の値を読むため、その変更でも実行する。
 # - Build-MsixPackage.ps1: MSIX の版・同梱物・署名引数と、失敗時に成果物を残さないことを固定する（#569）。
 #   winui3/SquirrelNotifier.Msix のマニフェストを読むため、その変更でも実行する。
+# - CiWorkflow.Tests.ps1: CI の job の分割で、公開前の必須チェックと配布物の検証の範囲が欠けないことを固定する（#612）。
+#   ci.yml を読むため、その変更でも実行する。
 # - Get-CodeBehindSizeFindings.ps1 / Assert-MsiMajorUpgrade.ps1: 行数上限の検出と MSI table の判定を、Windows 固有の呼び出しから分離して検証する（#448）。
 
 # カバレッジは Codecov の powershell flag に送る（#447）。main への push でも実行するのは、
@@ -34,6 +36,7 @@ on:
       - 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj'
       - 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml'
       - '.github/workflows/powershell-tests.yml'
+      - '.github/workflows/ci.yml'
   pull_request:
     paths:
       - 'scripts/**'
@@ -46,6 +49,7 @@ on:
       - 'winui3/SquirrelNotifier.WinUI3/SquirrelNotifier.WinUI3.csproj'
       - 'winui3/SquirrelNotifier.WinUI3/MainWindow.xaml'
       - '.github/workflows/powershell-tests.yml'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 permissions:

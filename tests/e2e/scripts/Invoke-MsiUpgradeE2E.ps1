@@ -84,8 +84,11 @@ function Invoke-Msi([string]$Path, [string]$Phase, [switch]$Uninstall, [int]$Exp
 function Build-Msi([string]$Name, [string]$Version, [string]$Directory, [string]$Definition) {
     [IO.File]::WriteAllText($source, $Definition)
     $output = Join-Path $run $Name
+    # 圧縮はビルド時間の大半を占め、ここで確認するファイルの配置と更新の規則には影響しないため、行わない（#612）。
+    # 配布する形式の MSI の導入と削除は、Invoke-DistributionE2E.ps1 が確認する。
     Invoke-Checked 'dotnet' @('build', $project, '-t:Rebuild', '-c', 'Release', '-v', 'minimal',
-        '-p:Platform=x64', "-p:HarvestPath=$Directory", "-p:PackageVersion=$Version", "-p:OutputPath=$output")
+        '-p:Platform=x64', '-p:DefaultCompressionLevel=none',
+        "-p:HarvestPath=$Directory", "-p:PackageVersion=$Version", "-p:OutputPath=$output")
     $msi = @(Get-ChildItem -LiteralPath $output -Filter '*.msi' -File)
     if ($msi.Count -ne 1) { throw "MSI が一意に生成されませんでした: $output" }
     $productCodes[$msi[0].FullName] = Get-ProductCode $msi[0].FullName
