@@ -39,7 +39,7 @@ jobs:
         run: dotnet restore ${{ env.SOLUTION_PATH }}
 
       # NuGet cache は restore 完了後に build-and-test だけが保存する。
-      # lint / security-scan で同じ大容量 cache を並行保存する重複処理を避ける。
+      # lint で同じ大容量 cache を並行保存する重複処理を避ける。
       - name: Save NuGet cache
         if: success() && steps.setup_dotnet.outputs.nuget-cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -226,51 +226,9 @@ jobs:
         shell: pwsh
         run: ./scripts/check-code-behind-size.ps1
 
-  security-scan:
-    runs-on: windows-2025
-    permissions:
-      security-events: write
-      contents: read
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      # 大容量キャッシュの復元を省き、この job が必要とする依存だけを取得する。
-      - name: Prepare isolated NuGet packages
-        shell: pwsh
-        run: |
-          $packageRoot = Join-Path $env:RUNNER_TEMP 'security-scan-nuget'
-          New-Item -ItemType Directory -Path $packageRoot | Out-Null
-          "NUGET_PACKAGES=$packageRoot" | Add-Content $env:GITHUB_ENV
-
-      - name: Setup .NET
-        uses: ./.github/actions/dotnet-setup
-        with:
-          restore-nuget-cache: "false"
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
-        with:
-          languages: csharp
-
-      - name: Restore for CodeQL
-        run: dotnet restore ${{ env.SOLUTION_PATH }}
-
-      - name: Prepare WinRT generator output folders
-        run: |
-          $base = Join-Path "winui3/SquirrelNotifier.WinUI3" "obj/x64/Release/net11.0-windows10.0.26100.0/generated/WinRT.SourceGenerator/Generator.WinRTAotSourceGenerator"
-          New-Item -ItemType Directory -Force -Path $base | Out-Null
-
-      - name: Build for CodeQL
-        run: dotnet build ${{ env.SOLUTION_PATH }} --configuration Release --no-restore /p:Platform=x64 /p:IncludeWindowsSdkBuildTools=false
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4
-
   # #220: 壁時計の変化を継続的に追えるよう、job / step の所要時間を job summary へ残す。
   timing-report:
-    needs: [build-and-test, lint, security-scan]
+    needs: [build-and-test, headless-e2e, distribution-e2e, lint]
     if: always()
     runs-on: ubuntu-latest
     permissions:

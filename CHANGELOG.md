@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MSIX 版のアプリの削除と署名証明書の信頼登録の解除を、PowerShell の 1 行で行える `uninstall.ps1` をリリースに添付する。解除するのは拇印が一致する公開証明書だけで、解除の処理だけを管理者権限で行う。この PC のほかの利用者に MSIX 版が残る場合は、信頼登録を残す。設定とログは残る（[#608](https://github.com/scottlz0310/squirrel-notifier/issues/608)）。
 
+### Changed
+
+- CodeQL の解析を CI から専用のワークフロー（`codeql.yml`）に分けた。C# は実ビルドのまま E2E のプロジェクトも解析し、ワークフローの定義の解析と週次の定期実行を追加した。権限の指定がなかった 3 つのワークフローは、読み取りだけにした。
+
 ### Fixed
 
 - 起動中のアプリを MSIX 版の更新やアンインストールが終了させる場合に、アプリがトレイに隠れたまま残り、約 30 秒後に応答停止（`MoAppHang`）として強制終了されていた不具合を修正した。Windows から終了の通知を受けると、アプリは終了する。閉じる操作でトレイに隠れる動作は変わらない。更新は更新前の版が終了するため、この修正を含む版からの次の更新で反映される（[#607](https://github.com/scottlz0310/squirrel-notifier/issues/607)）。

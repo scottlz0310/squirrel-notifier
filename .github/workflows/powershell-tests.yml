@@ -48,6 +48,9 @@ on:
       - '.github/workflows/powershell-tests.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   pester:
     runs-on: ubuntu-latest

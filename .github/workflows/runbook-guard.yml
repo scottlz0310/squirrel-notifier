@@ -12,6 +12,9 @@ on:
       - '.github/workflows/runbook-guard.yml'
       - 'scripts/Assert-RunbookResult.ps1'
 
+permissions:
+  contents: read
+
 jobs:
   # changelog-guard の job（verify）と check run の名前で見分けられるよう、別の名前にする
   verify-runbook:

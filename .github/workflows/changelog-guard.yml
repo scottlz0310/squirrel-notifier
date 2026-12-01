@@ -11,6 +11,9 @@ on:
       - '.github/workflows/changelog-guard.yml'
       - 'scripts/Assert-ChangelogHasVersion.ps1'
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest

@@ -1,0 +1,109 @@
+name: CodeQL
+
+# CI とは別の定義にする。組織の CodeQL 既定セットアップを有効にすると、codeql-action を含む定義は
+# ファイル単位で無効化されるため、ci.yml に置くと CI 全体が止まる（docs/ci-wall-clock.md）。
+# このリポジトリでは、既定セットアップを有効にしない。有効な間は、この定義の解析結果が拒否される。
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    # 変更がない間も新しいクエリで解析する。毎週月曜 06:17 JST
+    - cron: "17 21 * * 0"
+  workflow_dispatch:
+
+# 同一 ref の後続 push で先行 run を打ち切る。main / develop への push は
+# 各コミットの検証記録を残すため打ち切らない。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION_PATH: "winui3/SquirrelNotifier.WinUI3.sln"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  # ビルドなしの解析は、生成コードと型の解決が欠けるため使わない（docs/ci-wall-clock.md）。
+  csharp:
+    name: Analyze (csharp)
+    runs-on: windows-2025
+    permissions:
+      security-events: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # 大容量キャッシュの復元を省き、この job が必要とする依存だけを取得する。
+      - name: Prepare isolated NuGet packages
+        shell: pwsh
+        run: |
+          $packageRoot = Join-Path $env:RUNNER_TEMP 'codeql-nuget'
+          New-Item -ItemType Directory -Path $packageRoot | Out-Null
+          "NUGET_PACKAGES=$packageRoot" | Add-Content $env:GITHUB_ENV
+
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet-setup
+        with:
+          restore-nuget-cache: "false"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: csharp
+          build-mode: manual
+
+      - name: Restore for CodeQL
+        run: dotnet restore ${{ env.SOLUTION_PATH }}
+
+      - name: Prepare WinRT generator output folders
+        shell: pwsh
+        run: |
+          $base = Join-Path "winui3/SquirrelNotifier.WinUI3" "obj/x64/Release/net11.0-windows10.0.26100.0/generated/WinRT.SourceGenerator/Generator.WinRTAotSourceGenerator"
+          New-Item -ItemType Directory -Force -Path $base | Out-Null
+
+      - name: Build for CodeQL
+        run: dotnet build ${{ env.SOLUTION_PATH }} --configuration Release --no-restore /p:Platform=x64 /p:IncludeWindowsSdkBuildTools=false
+
+      # ソリューションに含まれない E2E の実行プログラムとダミーも解析する。
+      # HeadlessE2E が参照するアプリ本体は上でビルド済みのため、参照先はビルドし直さない。
+      - name: Build E2E projects for CodeQL
+        shell: pwsh
+        run: |
+          foreach ($project in @(Get-ChildItem -Path tests -Recurse -Filter *.csproj)) {
+            dotnet build $project.FullName --configuration Release /p:Platform=x64 /p:IncludeWindowsSdkBuildTools=false /p:BuildProjectReferences=false
+            if ($LASTEXITCODE -ne 0) { throw "ビルドに失敗しました: $($project.Name)" }
+          }
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:csharp"
+
+  actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: actions
+          build-mode: none
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:actions"

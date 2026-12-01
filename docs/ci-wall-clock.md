@@ -110,6 +110,40 @@ workflow ID238484315の未フィルタ一覧の直近40件に含まれたPR24件
 [同一ソースの比較実験](nuget-cache-experiment.md)で検証する。通常CIの設定・解析範囲・
 時間予算は、結果を確認するまで維持する。
 
+## CodeQL の分離（2026-12-01）
+
+組織で CodeQL の既定セットアップを一括で有効にしたところ、`codeql-action` を含む `ci.yml` が
+ファイル単位で無効になり、CI 全体が止まった。有効に戻しても、既定セットアップが有効な間は
+`security-scan` の解析結果が拒否された。同じコミットで比べた結果は次のとおり。
+
+| 観点 | 詳細設定（実ビルド） | 既定セットアップ（ビルドなし） |
+|---|---|---|
+| 解析した `.cs` | 369 / 377（ソリューション外の 8 件が対象外） | 377 / 377 |
+| 生成コード | 含む | 含まない |
+| 型の解決 | ビルドのとおり | 復元が失敗し、`H.NotifyIcon.Core` の 47 型が未解決 |
+| ワークフローの解析 | なし | あり |
+| 定期実行 | なし | 週次 |
+| C# の job の所要時間 | 334〜440 秒（8 回、Windows） | 133〜166 秒（2 回、Ubuntu） |
+
+解析の完全性を保つため（下の「CodeQL の `build-mode: none`」）、既定セットアップは使わず、
+CodeQL を `codeql.yml` に分けた。
+
+- C# は実ビルドのまま、ソリューション外の E2E のプロジェクトもビルドする
+- ワークフローの定義（`actions`）の解析と、週次の定期実行を追加する
+- `CI` の壁時計は `distribution-e2e` で決まるため、分離では変わらない（短縮は #612）
+- `CI` の job から `security-scan` はなくなる。以降の節の `security-scan` は、分離の前の記録である
+
+### 移行後の確認
+
+`main` に以前の構成（`.github/workflows/ci.yml:security-scan`）の解析の記録が残る間、PR の CodeQL の集約チェックは
+「構成が見つからない」として `neutral` になり、その PR で増えたアラートを判定できない。
+
+1. 分離をマージした後、`main` に `/language:csharp` と `/language:actions` の新しい解析が登録されたことを確認する
+2. 以前の構成の記録を削除する（[古い構成の削除](https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts#removing-stale-configurations-and-alerts-from-a-branch)。
+   記録の削除は取り消せないため、削除の前に開いているアラートがないことを確認する）
+3. 次の PR で、警告が消えて差分の判定ができることを確認する
+4. C# の解析が全ファイルを対象にしたこと（ログの `CodeQL scanned`）と、週次の定期実行を確認する
+
 ## 実施した削減
 
 | 施策 | 対象 | 根拠 |
