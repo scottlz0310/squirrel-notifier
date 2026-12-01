@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-01
+
 ### Added
 
 - MSIX 版のアプリの削除と署名証明書の信頼登録の解除を、PowerShell の 1 行で行える `uninstall.ps1` をリリースに添付する。解除するのは拇印が一致する公開証明書だけで、解除の処理だけを管理者権限で行う。この PC のほかの利用者に MSIX 版が残る場合は、信頼登録を残す。設定とログは残る（[#608](https://github.com/scottlz0310/squirrel-notifier/issues/608)）。
@@ -787,7 +789,8 @@ v0.6.0 から引き続き未修正です。次回以降で対応します。
 - 開発用ツールセットの Python プロジェクト名を `squirrel-notifier-devtools` に変更
 - トレイ通知のイベント発生時、レビュー URL 開くボタンを（今回のスコープ外のため）一旦削除
 
-[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.1...v0.28.0
 [0.27.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.0...v0.27.1
 [0.27.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.26.1...v0.27.0
