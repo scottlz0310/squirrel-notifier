@@ -30,9 +30,10 @@ queue のイベントを受信すると、通知ポップアップと Recent rev
    pwsh -File $uia -ProcessId $run.appProcessId -EvidencePath $ev -Action Read -AutomationId ReviewEventList
    ```
 
-4. #307 の「レビューする」を押す。ライブログウィンドウが開き、dummy launcher の終了後に自動で閉じる
+4. テスト用ウィンドウを最大化してから、#307 の「レビューする」を押す。ライブログウィンドウが開き、dummy launcher の終了後に自動で閉じる。最大化は通知ポップアップの読み取り（手順 2）より後に行う（ウィンドウの操作でポップアップが閉じるため）
 
    ```powershell
+   pwsh -File $uia -ProcessId $run.appProcessId -EvidencePath $ev -Action Maximize -AutomationId ReviewEventList
    pwsh -File $uia -ProcessId $run.appProcessId -EvidencePath $ev -Action Click -AutomationId LaunchReviewerButton -ListId ReviewEventList -ItemText 'fixture-repository #307'
    ```
 

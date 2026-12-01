@@ -14,6 +14,8 @@
     Select   ComboBox の項目を名前で選ぶ
     WaitText 要素の文字列（Read の name / value / items）が -Text の正規表現に一致するまで待つ
     WaitEnabled / WaitDisabled  要素が有効 / 無効になるまで待つ（購読の開始・停止はボタンの状態で判定する）
+    Maximize 要素を持つトップレベルウィンドウを最大化し、最大化の状態になったことを確かめる（#606）。
+             メインウィンドウは小さい固定の大きさで開くため、ボタンが表示範囲の外になることがある
 
   -ListId と -ItemText を指定すると、-ListId のリストのうち、項目の文字列が -ItemText の正規表現に
   一致する項目の中から要素を探す（Recent review events のように、同じ AutomationId のボタンが項目ごとにある場合）。
@@ -29,7 +31,7 @@
 #>
 param(
     [Parameter(Mandatory)][int]$ProcessId,
-    [Parameter(Mandatory)][ValidateSet('Read', 'Click', 'SetText', 'Select', 'WaitText', 'WaitEnabled', 'WaitDisabled')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Read', 'Click', 'SetText', 'Select', 'WaitText', 'WaitEnabled', 'WaitDisabled', 'Maximize')][string]$Action,
     [Parameter(Mandatory)][string]$AutomationId,
     [string]$Text,
     [string]$ItemText,
@@ -116,6 +118,7 @@ public static class RunbookMouse
 $ae = [System.Windows.Automation.AutomationElement]
 $scope = [System.Windows.Automation.TreeScope]
 $script:MatchedItem = $null
+$script:WindowState = $null
 
 function New-Condition($Property, $Value) {
     [System.Windows.Automation.PropertyCondition]::new($Property, $Value)
@@ -175,6 +178,17 @@ function Wait-Element {
     }
 }
 
+# 常駐中の既定インスタンスも同じタイトルのため、ウィンドウはタイトルではなく、対象プロセスの要素から辿る
+function Get-TopLevelWindow($Element) {
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $topLevel = $Element
+    while ($true) {
+        $parent = $walker.GetParent($topLevel)
+        if ($null -eq $parent -or $parent -eq $ae::RootElement) { return $topLevel }
+        $topLevel = $parent
+    }
+}
+
 function Get-State($Element) {
     $current = $Element.Current
     $value = $null
@@ -221,16 +235,10 @@ try {
                 throw "AutomationId '$AutomationId' は無効（IsEnabled=False）のため押せません。状態が変わるのを WaitEnabled で待ってから押してください。"
             }
             # 他のウィンドウ（ブラウザや常駐中の既定インスタンスのポップアップなど）が重なっていると押せないため、
-        # 要素のトップレベルウィンドウを前面に出す。常駐インスタンスも同じタイトルなので、タイトルではなく要素から辿る。
-        # 前面に出せなくても、この後のクリック位置の確認で別プロセスなら押さずに止まる
-        $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-        $topLevel = $element
-        while ($true) {
-            $parent = $walker.GetParent($topLevel)
-            if ($null -eq $parent -or $parent -eq $ae::RootElement) { break }
-            $topLevel = $parent
-        }
-        [void][RunbookMouse]::BringToFront([IntPtr]$topLevel.Current.NativeWindowHandle)
+            # 要素のトップレベルウィンドウを前面に出す。前面に出せなくても、この後のクリック位置の確認で
+            # 別プロセスなら押さずに止まる
+            $topLevel = Get-TopLevelWindow $element
+            [void][RunbookMouse]::BringToFront([IntPtr]$topLevel.Current.NativeWindowHandle)
         Start-Sleep -Milliseconds 300
         $rect = $element.Current.BoundingRectangle
             if ($rect.IsEmpty -or $element.Current.IsOffscreen) {
@@ -243,6 +251,20 @@ try {
                 throw "($x, $y) には別プロセス（PID $($hit.Current.ProcessId)）の要素があります。対象のウィンドウを前面に出してから再実行してください。"
             }
             [RunbookMouse]::Click($x, $y)
+        }
+        'Maximize' {
+            $window = Get-TopLevelWindow $element
+            $pattern = Get-Pattern $window ([System.Windows.Automation.WindowPattern]::Pattern)
+            $maximized = [System.Windows.Automation.WindowVisualState]::Maximized
+            $pattern.SetWindowVisualState($maximized)
+            $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+            while ($pattern.Current.WindowVisualState -ne $maximized) {
+                if ((Get-Date) -ge $deadline) {
+                    throw "AutomationId '$AutomationId' のウィンドウが $TimeoutSeconds 秒以内に最大化されません。"
+                }
+                Start-Sleep -Milliseconds 200
+            }
+            $script:WindowState = "$($pattern.Current.WindowVisualState)"
         }
         'SetText' {
             (Get-Pattern $element ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue($Text)
@@ -305,6 +327,7 @@ catch {
 
 $record = Get-State $element
 $record.action = $Action
+if ($script:WindowState) { $record.windowState = $script:WindowState }
 $record.text = $Text
 $record.observedAt = (Get-Date).ToUniversalTime().ToString('o')
 $json = $record | ConvertTo-Json -Depth 4 -Compress
