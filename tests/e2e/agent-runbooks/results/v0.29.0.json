@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "version": "0.29.0",
+  "testedCommit": "0401f67ec9ea8460c0727f30ab966a569d58d6cd",
+  "productVersion": "0.29.0+0401f67ec9ea8460c0727f30ab966a569d58d6cd",
+  "executedAt": "2026-12-01T19:04:39Z",
+  "executor": {
+    "agent": "antigravity",
+    "model": "Gemini 4 Neon",
+    "implementerSession": false
+  },
+  "environment": {
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "notes": "準備 PR #620 の対象コミット（0401f67）を実装と別のセッションで検証した。常駐の v0.28.0 MSIX 版（PID 18044）を起動したまま、メインの作業ツリー（release/v0.29.0、クリーン）で一度ビルドした成果物を全 3 シナリオで使用した。実行時間は各シナリオの開始〜停止で、ビルド時間を含まない。証跡は %TEMP%\\squirrel-notifier-runbook 内の各 run ディレクトリからの相対パス。"
+  },
+  "scenarios": [
+    {
+      "id": "isolated-launch",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 11,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "StopButton isEnabled=true、StatusText=Subscribed.、Maximize windowState=Maximized（20261202-040255-isolated-launch）。"
+        },
+        {
+          "kind": "log",
+          "path": "evidence/process-files.json",
+          "summary": "テスト用 PID 37824 の実行パスは run.appPath と一致。常駐 v0.28.0 MSIX 版の PID 18044 は別プロセスで稼働を継続し、隔離データに settings.json と logs/winui3.log があった。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": []
+    },
+    {
+      "id": "review-event-flow",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 23,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "TitleText=re-review-requested: third-owner/third-repository#309 に完全一致。ReviewEventList に #307、#308、#309 の 3 件を確認後、Maximize（windowState=Maximized）して #307 の LaunchReviewerButton をクリックし、「reviewer 実行完了（結果未確認）」の表示を確認（20261202-040328-review-event-flow）。"
+        },
+        {
+          "kind": "observation",
+          "path": "observations/launcher.jsonl",
+          "summary": "arguments=[review, fixture-owner/fixture-repository#307, opened]、exitCode=0、workingDirectory=data\\launcher-workspace\\reviewer\\fixture-owner\\fixture-repository\\307。"
+        },
+        {
+          "kind": "log",
+          "path": "data/logs/winui3.log",
+          "summary": "Review process finished. ExitCode=0（30 行目）と [Cycle] fixture-owner/fixture-repository #307 ラウンド 1 の reviewer 実行が終了しました（31 行目）を確認。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": []
+    },
+    {
+      "id": "register-while-stopped",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 24,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "初回購読後に Maximize（windowState=Maximized）し、StopButton クリック後に StartButton が有効。PrReferenceBox 入力と EnqueueReviewButton クリック後の確認ダイアログで PrimaryButton をクリックし、StopButton が再び有効になった（20261202-040415-register-while-stopped）。"
+        },
+        {
+          "kind": "observation",
+          "path": "observations/subscriber.jsonl",
+          "summary": "mode=call は 1 件。--tool enqueue_review、--url は run.gatewayUrl（http://127.0.0.1:59851/）と一致。--args は owner=fixture-owner、repo=fixture-repository、prNumber=320、reason=opened、exitCode=0。"
+        },
+        {
+          "kind": "log",
+          "path": "data/logs/winui3.log",
+          "summary": "購読再開の State: Running（12 行目）、Enqueuing review: fixture-owner/fixture-repository#320 (reason=opened)（13 行目）、enqueue_review call finished. ExitCode=0（14 行目）の順序を確認。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": []
+    }
+  ]
+}
