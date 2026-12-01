@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 実デスクトップ E2E ランブックを実行するための git の作業ツリーが、リポジトリの隣に残る不具合を修正した。別の作業ツリーは専用のスクリプトで一時フォルダに作成・削除し、ほかの場所の作業ツリーではランブックを開始できないようにした（[#587](https://github.com/scottlz0310/squirrel-notifier/issues/587)）。
 - reviewer の実行中に再レビューが届いた場合のテストが、通知の順序の競合でまれに失敗する不具合を修正した。製品の動作は変わらない。
 - headless E2E の `review-event-flow` が、長い `RUNNER_TEMP` では原因の分からない件数不足で失敗する不具合を修正した。作業ディレクトリが Windows の上限を超える場合は、短くする文字数を示して失敗する（[#595](https://github.com/scottlz0310/squirrel-notifier/issues/595)）。
+- `SQUIRREL_REVIEW_SCRATCH_DIR` を持つ環境（アプリが起動した reviewer の中など）でテストを実行すると、1 件が失敗する不具合を修正した。製品の動作は変わらない。
+- 開発用フックとリリース手順の文書の、古い記述と誤りを直した。release-automate の版と SHA の直書きは、workflow の指定の参照に置き換えた。
 
 ## [0.27.1] - 2026-11-29
 

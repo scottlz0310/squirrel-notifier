@@ -1,7 +1,8 @@
 # リリースの準備と公開
 
-`scottlz0310/release-automate` v3.2.1 の prepare / publish / finalize をすべて
-`3c860f1b178eb5b942d87c800153bc47887a7bfd` に固定する。Squirrel Notifier 側は x64 の配布物生成、
+`scottlz0310/release-automate` の reusable workflow（prepare / publish / finalize）を使う。3 つは同じコミット SHA に固定し、
+版と SHA は [prepare-release.yml](../.github/workflows/prepare-release.yml) と
+[publish-release.yml](../.github/workflows/publish-release.yml) の指定を正とする。Squirrel Notifier 側は x64 の配布物生成、
 日本語ノートの合成、CI・ランブック・配布物の検証を担当する。安定版 `X.Y.Z` のみを受け付ける。
 
 ## 準備 PR
