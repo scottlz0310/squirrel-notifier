@@ -37,13 +37,13 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.ApplyHoldAsync(reviewEvent, ReviewHoldKind.AutoPause, updated);
 
-        JsonNode item = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode item = ReadStatus()["items"]![0]!;
         item["autoPause"]!["usedPercentage"]!.GetValue<double>().Should().Be(98);
         item["autoPause"]!["resetAt"]!.GetValue<string>().Should().Be("2026-10-01T01:10:00Z");
         item["holdSince"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
 
         await service.ApplyHoldAsync(reviewEvent, ReviewHoldKind.Busy);
-        (await ReadStatusAsync())["items"]![0]!["autoPause"].Should().BeNull();
+        ReadStatus()["items"]![0]!["autoPause"].Should().BeNull();
     }
 
     [Theory]
@@ -60,7 +60,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.ApplyStateAsync(next, CreateState(lastEventId: next.EventId));
 
-        JsonNode? published = (await ReadStatusAsync())["items"]![0]!["autoPause"];
+        JsonNode? published = ReadStatus()["items"]![0]!["autoPause"];
         if (sameEvent)
         {
             published!["agentId"]!.GetValue<string>().Should().Be("agy");
@@ -102,7 +102,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.StartAsync();
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         status["schemaVersion"]!.GetValue<int>().Should().Be(1);
         status["updatedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
         status["app"]!["version"]!.GetValue<string>().Should().Be("0.15.0");
@@ -122,7 +122,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
         ReviewEvent reviewEvent = CreateReviewEvent("event-opened", receivedAt: _initialTime.AddMinutes(-5));
 
         await service.ApplyStateAsync(reviewEvent, CreateState(status: ReviewCycleStatus.AwaitingReviewer, lastEventId: "event-opened"));
-        JsonNode waiting = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode waiting = ReadStatus()["items"]![0]!;
         waiting["key"]!.GetValue<string>().Should().Be("owner/repo#42");
         waiting["repository"]!.GetValue<string>().Should().Be("owner/Repo");
         waiting["state"]!.GetValue<string>().Should().Be("waiting");
@@ -138,7 +138,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
                 activeEventId: "event-opened",
                 activeAgent: "codex",
                 updatedAt: _timeProvider.UtcNow));
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         JsonNode running = status["items"]![0]!;
         running["state"]!.GetValue<string>().Should().Be("running");
         running["agent"]!.GetValue<string>().Should().Be("codex");
@@ -151,7 +151,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             reviewEvent,
             CreateState(status: ReviewCycleStatus.ReviewerCompleted, lastEventId: "event-opened", updatedAt: _timeProvider.UtcNow),
             exitCode: 0);
-        status = await ReadStatusAsync();
+        status = ReadStatus();
         status["items"]!.AsArray().Should().BeEmpty();
         status["concurrency"]!["active"]!.GetValue<int>().Should().Be(0);
         JsonNode finished = status["recent"]![0]!;
@@ -181,7 +181,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             CreateState(status: Enum.Parse<ReviewCycleStatus>(status), lastEventId: "event-opened", updatedAt: _initialTime.AddMinutes(1)),
             exitCode);
 
-        JsonNode finished = (await ReadStatusAsync())["recent"]![0]!;
+        JsonNode finished = ReadStatus()["recent"]![0]!;
         finished["outcome"]!.GetValue<string>().Should().Be(expectedOutcome);
         finished["exitCode"]!.GetValue<int>().Should().Be(exitCode);
     }
@@ -197,7 +197,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             CreateState(status: ReviewCycleStatus.ReviewerFailed, lastEventId: "event-opened"),
             exitCode: null);
 
-        JsonObject finished = (await ReadStatusAsync())["recent"]![0]!.AsObject();
+        JsonObject finished = ReadStatus()["recent"]![0]!.AsObject();
         finished["outcome"]!.GetValue<string>().Should().Be("failed");
         finished.ContainsKey("exitCode").Should().BeFalse();
     }
@@ -211,7 +211,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             CreateReviewEvent("event-opened"),
             CreateState(status: ReviewCycleStatus.AwaitingReviewer, lastEventId: "event-opened"));
 
-        JsonObject waiting = (await ReadStatusAsync())["items"]![0]!.AsObject();
+        JsonObject waiting = ReadStatus()["items"]![0]!.AsObject();
         waiting.ContainsKey("startedAt").Should().BeFalse();
         waiting.ContainsKey("finishedAt").Should().BeFalse();
         waiting.ContainsKey("outcome").Should().BeFalse();
@@ -248,7 +248,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             reviewEvent,
             CreateState(status: ReviewCycleStatus.AwaitingReviewer, lastEventId: "event-opened", updatedAt: _initialTime));
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         status["items"]!.AsArray().Should().ContainSingle();
         status["items"]![0]!["state"]!.GetValue<string>().Should().Be("running");
     }
@@ -267,7 +267,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
         _timeProvider.UtcNow = _initialTime.AddMinutes(2);
         await service.ApplyHoldAsync(first, ReviewHoldKind.Busy);
 
-        JsonArray items = (await ReadStatusAsync())["items"]!.AsArray();
+        JsonArray items = ReadStatus()["items"]!.AsArray();
         items.Select(static item => item!["prNumber"]!.GetValue<int>()).Should().Equal(2, 1);
         items.Select(static item => item!["holdReason"]!.GetValue<string>()).Should().Equal("ciPending", "busy");
         items.Select(static item => item!["queuePosition"]!.GetValue<int>()).Should().Equal(1, 2);
@@ -286,7 +286,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
         _timeProvider.UtcNow = _initialTime.AddMinutes(9);
         await service.ApplyHoldAsync(reviewEvent, ReviewHoldKind.CiPending);
 
-        JsonNode item = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode item = ReadStatus()["items"]![0]!;
         item["holdReason"]!.GetValue<string>().Should().Be("ciPending");
         item["holdSince"]!.GetValue<string>().Should().Be("2026-10-01T01:01:00Z");
     }
@@ -309,7 +309,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
                 lastEventId: "event-re-review",
                 updatedAt: _initialTime.AddMinutes(3)));
 
-        JsonNode item = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode item = ReadStatus()["items"]![0]!;
         item["eventId"]!.GetValue<string>().Should().Be("event-re-review");
         item["round"]!.GetValue<int>().Should().Be(2);
         item["holdReason"]!.GetValue<string>().Should().Be("busy");
@@ -345,7 +345,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
                 activeAgent: "codex",
                 updatedAt: _timeProvider.UtcNow));
 
-        JsonNode running = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode running = ReadStatus()["items"]![0]!;
         running["eventId"]!.GetValue<string>().Should().Be("event-a");
         running["reason"]!.GetValue<string>().Should().Be("opened");
         running["round"]!.GetValue<int>().Should().Be(1);
@@ -362,7 +362,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
                 updatedAt: _timeProvider.UtcNow),
             exitCode: 0);
 
-        JsonNode finished = (await ReadStatusAsync())["recent"]![0]!;
+        JsonNode finished = ReadStatus()["recent"]![0]!;
         finished["eventId"]!.GetValue<string>().Should().Be("event-a");
         finished["reason"]!.GetValue<string>().Should().Be("opened");
         finished["receivedAt"]!.GetValue<string>().Should().Be("2026-10-01T00:55:00Z");
@@ -385,7 +385,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             eventA,
             CreateState(status: ReviewCycleStatus.ReviewerRunning, lastEventId: "event-a", activeEventId: "event-a", updatedAt: _initialTime.AddMinutes(3)));
 
-        (await ReadStatusAsync())["items"]![0]!["startedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
+        ReadStatus()["items"]![0]!["startedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
     }
 
     // A の実行中に、次の event（B）が busy で保留されると、その時点では B の起動待ちの項目が無い。
@@ -423,8 +423,8 @@ public sealed class ReviewStatusServiceTests : IDisposable
             ? new("agy", "3p-weekly", 96, 95, _timeProvider.UtcNow.UtcDateTime, null)
             : null;
         await service.ApplyHoldAsync(eventB, kind, details);
-        (await ReadStatusAsync())["items"]!.AsArray().Should().ContainSingle().Which!["state"]!.GetValue<string>().Should().Be("running");
-        (await ReadStatusAsync())["items"]![0]!["autoPause"].Should().BeNull();
+        ReadStatus()["items"]!.AsArray().Should().ContainSingle().Which!["state"]!.GetValue<string>().Should().Be("running");
+        ReadStatus()["items"]![0]!["autoPause"].Should().BeNull();
 
         _timeProvider.UtcNow = _initialTime.AddMinutes(10);
         await service.ApplyStateAsync(
@@ -441,7 +441,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
                 lastEventId: "event-b",
                 updatedAt: _timeProvider.UtcNow));
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         JsonNode waiting = status["items"]![0]!;
         waiting["state"]!.GetValue<string>().Should().Be("waiting");
         waiting["eventId"]!.GetValue<string>().Should().Be("event-b");
@@ -473,7 +473,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             reviewEvent,
             CreateState(lastEventId: "event-opened", updatedAt: _initialTime.AddMinutes(2)));
 
-        JsonNode item = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode item = ReadStatus()["items"]![0]!;
         item["holdReason"]!.GetValue<string>().Should().Be("ciPending");
         item["holdSince"]!.GetValue<string>().Should().Be("2026-10-01T01:01:00Z");
     }
@@ -492,7 +492,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.ApplyHoldAsync(older, ReviewHoldKind.CiPending);
 
-        JsonNode item = (await ReadStatusAsync())["items"]![0]!;
+        JsonNode item = ReadStatus()["items"]![0]!;
         item["eventId"]!.GetValue<string>().Should().Be("event-new");
         item["holdReason"]!.GetValue<string>().Should().Be("busy");
     }
@@ -509,7 +509,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
         await service.ApplyHoldAsync(reviewEvent, ReviewHoldKind.Busy);
         await service.ApplyHoldAsync(CreateReviewEvent("event-other", prNumber: 99), ReviewHoldKind.Busy);
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         status["items"]!.AsArray().Should().ContainSingle();
         status["items"]![0]!.AsObject().ContainsKey("holdReason").Should().BeFalse();
     }
@@ -526,7 +526,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.ApplyStateAsync(CreateReviewEvent("event-opened"), CreateState(lastEventId: "event-opened"));
 
-        JsonObject item = (await ReadStatusAsync())["items"]![0]!.AsObject();
+        JsonObject item = ReadStatus()["items"]![0]!.AsObject();
         if (expectedHoldReason is null)
         {
             item.ContainsKey("holdReason").Should().BeFalse();
@@ -555,7 +555,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.RemoveEventsAsync([removedEventId]);
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         status["items"]!.AsArray().Should().HaveCount(expectedItems);
         status["recent"]!.AsArray().Should().HaveCount(expectedRecent);
     }
@@ -571,7 +571,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.RemoveEventsAsync(["event-opened"]);
 
-        (await ReadStatusAsync())["recent"]!.AsArray().Should().BeEmpty();
+        ReadStatus()["recent"]!.AsArray().Should().BeEmpty();
     }
 
     // reviewer 実行中に次のイベントが届き、その PR が終了済みとして削除された後で reviewer が終了すると、
@@ -594,7 +594,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
             CreateReviewEvent(lastEventIdAfterRemoval),
             CreateState(status: ReviewCycleStatus.AwaitingReviewer, lastEventId: lastEventIdAfterRemoval, updatedAt: _initialTime.AddMinutes(1)));
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         status["items"]!.AsArray().Should().HaveCount(expectedWaiting);
         status["concurrency"]!["active"]!.GetValue<int>().Should().Be(0);
     }
@@ -604,12 +604,12 @@ public sealed class ReviewStatusServiceTests : IDisposable
     {
         ReviewStatusService service = CreateService();
         await service.StartAsync();
-        (await ReadStatusAsync())["updatedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
+        ReadStatus()["updatedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
 
         _timeProvider.UtcNow = _initialTime.AddSeconds(60);
         await service.RefreshAsync();
 
-        JsonNode status = await ReadStatusAsync();
+        JsonNode status = ReadStatus();
         status["updatedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:01:00Z");
         status["items"]!.AsArray().Should().BeEmpty();
     }
@@ -651,7 +651,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
         _authenticationRequired = authenticationRequired;
         await service.NotifySubscriptionChangedAsync();
 
-        JsonNode subscription = (await ReadStatusAsync())["subscription"]!;
+        JsonNode subscription = ReadStatus()["subscription"]!;
         subscription["state"]!.GetValue<string>().Should().Be(expectedState);
         subscription["since"]!.GetValue<string>().Should().Be(expectedState == "running" ? "2026-10-01T01:00:00Z" : "2026-10-01T01:07:00Z");
     }
@@ -665,7 +665,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
 
         await service.NotifySubscriptionChangedAsync();
 
-        (await ReadStatusAsync())["updatedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
+        ReadStatus()["updatedAt"]!.GetValue<string>().Should().Be("2026-10-01T01:00:00Z");
     }
 
     [Fact]
@@ -692,14 +692,14 @@ public sealed class ReviewStatusServiceTests : IDisposable
             await service.ApplyStateAsync(CreateReviewEvent("event-opened"), CreateState(lastEventId: "event-opened"));
         }
 
-        (await ReadStatusAsync())["items"]!.AsArray().Should().BeEmpty();
+        ReadStatus()["items"]!.AsArray().Should().BeEmpty();
         string log = await File.ReadAllTextAsync(Path.Combine(LogDirectory, "winui3.log"));
         log.Should().Contain("[ReviewStatus] 公開状態を書き出せません");
 
         await service.ApplyStateAsync(
             CreateReviewEvent("event-other", prNumber: 43),
             CreateState(prNumber: 43, lastEventId: "event-other", updatedAt: _initialTime.AddMinutes(1)));
-        (await ReadStatusAsync())["items"]!.AsArray().Should().HaveCount(2);
+        ReadStatus()["items"]!.AsArray().Should().HaveCount(2);
     }
 
     [Fact]
@@ -760,8 +760,9 @@ public sealed class ReviewStatusServiceTests : IDisposable
             () => _authenticationRequired,
             _timeProvider);
 
-    private async Task<JsonNode> ReadStatusAsync()
-        => JsonNode.Parse(await File.ReadAllTextAsync(StatusPath))!;
+    // 書き出しは一時ファイルからの置き換えで、読み取り側がファイルを開いている間は失敗する。非同期の読み取りは、
+    // 続きがスレッドプールを待つ間もファイルを開いたままになり、置き換えの再試行を使い切るため、同期で読む
+    private JsonNode ReadStatus() => JsonNode.Parse(File.ReadAllText(StatusPath))!;
 
     // 状態変化の通知経由の書き出しは待ち合わせる手段が無いため、内容が期待どおりになるまで待つ
     private async Task<JsonNode> WaitForStatusAsync(Func<JsonNode, bool> predicate)
@@ -776,7 +777,7 @@ public sealed class ReviewStatusServiceTests : IDisposable
                 JsonNode? status = null;
                 try
                 {
-                    status = await ReadStatusAsync();
+                    status = ReadStatus();
                 }
                 catch (IOException)
                 {

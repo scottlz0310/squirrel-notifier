@@ -37,7 +37,8 @@ $limits = [ordered]@{
     # #476 のライブログ最前面設定の読み込みとトグルイベントの配線を反映。
     # #569 の適用中の通知と表示、処理中イベントの引き継ぎの配線を反映。文言と判断は Helpers / Services 側に配置している。
     # #588 の Auto-Pause の確認ダイアログ本文の組み立てを Helpers へ移し、行数が減った。
-    "winui3/SquirrelNotifier.WinUI3/MainWindow.xaml.cs"              = 1551
+    # #607 の終了の通知の購読・監視対象・破棄の配線を反映。受け取りと判定は Services 側に配置している。
+    "winui3/SquirrelNotifier.WinUI3/MainWindow.xaml.cs"              = 1558
     # #305 の resume 失敗メッセージを既存 InfoBar に表示する配線を反映。
     # #476・#477 の UI 配線と #478 の起動設定テキスト・tooltipの4行の配線を反映。
     # #588 の Auto-Pause InfoBar の対象選択と文言の組み立てを Helpers へ移し、行数が減った。
