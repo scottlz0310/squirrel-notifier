@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - CodeQL の解析を CI から専用のワークフロー（`codeql.yml`）に分けた。C# は実ビルドのまま E2E のプロジェクトも解析し、ワークフローの定義の解析と週次の定期実行を追加した。権限の指定がなかった 3 つのワークフローは、読み取りだけにした。
+- CI の配布物の E2E を短くした。更新の回帰検証に使う MSI は圧縮せず、MSIX の検証は `msix-e2e` の job に分けて並列に実行する。公開前の必須チェックに `msix-e2e` を加えた（[#612](https://github.com/scottlz0310/squirrel-notifier/issues/612)）。
 
 ### Fixed
 

@@ -11,6 +11,10 @@ param(
 
     [string[]]$ExcludeScenario = @(),
 
+    # 配布物の scenario で検証する対象。ほかの scenario には影響しない（#612）。
+    [ValidateSet('All', 'Msi', 'Msix')]
+    [string]$DistributionTarget = 'All',
+
     [string]$ArtifactsDirectory = (Join-Path (Get-Location) 'artifacts\e2e-local')
 )
 
@@ -192,7 +196,8 @@ try {
                     '-File', $distributionScript,
                     '-ScenarioFile', $manifest.FullName,
                     '-RunRoot', $scenarioRoot,
-                    '-ArtifactsDirectory', $scenarioArtifacts
+                    '-ArtifactsDirectory', $scenarioArtifacts,
+                    '-DistributionTarget', $DistributionTarget
                 )
                 & pwsh @distributionArguments
             }

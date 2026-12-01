@@ -14,7 +14,7 @@
 param(
     [Parameter(Mandatory)][string]$Repository,
     [Parameter(Mandatory)][string]$Sha,
-    [string[]]$RequiredChecks = @('build-and-test', 'headless-e2e', 'distribution-e2e', 'lint'),
+    [string[]]$RequiredChecks = @('build-and-test', 'headless-e2e', 'distribution-e2e', 'msix-e2e', 'lint'),
     [int]$TimeoutMinutes = 45,
     [int]$PollSeconds = 60
 )

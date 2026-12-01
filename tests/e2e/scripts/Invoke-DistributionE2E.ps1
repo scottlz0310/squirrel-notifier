@@ -1,6 +1,11 @@
 <#
 .SYNOPSIS
     実 publish payload と、MSI の build・install・uninstall、MSIX の署名・導入・起動・削除を検証します。
+
+.DESCRIPTION
+    DistributionTarget で検証する対象を選びます。CI は時間を短くするため、Msi と Msix を別の job で実行します（#612）。
+    どの対象も publish と MSI の build・install・uninstall を行います。MSIX は、MSI を削除した環境へ導入して確認します。
+    MSI の定義・展開・更新の検証は All と Msi、MSIX の検証は All と Msix が行います。
 #>
 [CmdletBinding()]
 param(
@@ -11,7 +16,10 @@ param(
     [string]$RunRoot,
 
     [Parameter(Mandatory)]
-    [string]$ArtifactsDirectory
+    [string]$ArtifactsDirectory,
+
+    [ValidateSet('All', 'Msi', 'Msix')]
+    [string]$DistributionTarget = 'All'
 )
 
 class DistributionE2EException : System.Exception
@@ -573,6 +581,7 @@ try {
     Write-Phase '配布物 E2E を開始しました。'
     $expectedVersion = Get-ProjectVersion
     Write-Phase "期待 version=$expectedVersion"
+    Write-Phase "検証対象=$DistributionTarget"
     $dotnetVersionOutput = Invoke-ExternalCommand -FilePath 'dotnet' -Arguments @('--version') -Label 'dotnet version' -FailureCategory 'DEPENDENCY_ACQUISITION_FAILED'
     $dotnetVersion = $dotnetVersionOutput.Output.Trim()
 
@@ -632,35 +641,39 @@ try {
         throw [DistributionE2EException]::new('PRODUCT_BUILD_FAILED', "MSI が見つかりません: $msiOutputDirectory")
     }
     $msiPath = $msiFiles[0].FullName
-    Invoke-ExternalCommand `
-        -FilePath 'pwsh' `
-        -Arguments @('-NoProfile', '-File', $majorUpgradeScript, '-MsiPath', $msiPath) `
-        -Label 'MSI MajorUpgrade 検証' `
-        -FailureCategory 'PRODUCT_BUILD_FAILED' | Out-Null
+    if ($DistributionTarget -ne 'Msix') {
+        Invoke-ExternalCommand `
+            -FilePath 'pwsh' `
+            -Arguments @('-NoProfile', '-File', $majorUpgradeScript, '-MsiPath', $msiPath) `
+            -Label 'MSI MajorUpgrade 検証' `
+            -FailureCategory 'PRODUCT_BUILD_FAILED' | Out-Null
+    }
     $msiProductVersion = Get-MsiProductVersion -PackagePath $msiPath
     if ($msiProductVersion -ne $expectedVersion) {
         throw [DistributionE2EException]::new('PRODUCT_BUILD_FAILED', "MSI ProductVersion が期待値と一致しません: expected=$expectedVersion, actual=$msiProductVersion")
     }
     $assertions.Add("MSI の ProductVersion が $expectedVersion と一致した。")
 
-    # リリースの公開前の検証と同じ方法で、MSI の中の版を導入せずに読めることを確認する。
-    Write-Phase 'MSI の展開と版の読み取りを開始します。'
-    $extractedVersion = Get-MsiPayloadProductVersion -MsiPath $msiPath -ExtractDirectory (Join-Path $runRootFullPath 'msi-payload')
-    if ($extractedVersion -cne $publishedProductVersion) {
-        throw [DistributionE2EException]::new('PRODUCT_BUILD_FAILED', "MSI の中の ProductVersion が publish payload と一致しません: expected=$publishedProductVersion, actual=$extractedVersion")
-    }
-    $assertions.Add('MSI を導入せずに展開し、実行ファイルの ProductVersion が publish payload と一致した。')
-    Write-Phase 'MSI の展開と版の読み取りが完了しました。'
+    if ($DistributionTarget -ne 'Msix') {
+        # リリースの公開前の検証と同じ方法で、MSI の中の版を導入せずに読めることを確認する。
+        Write-Phase 'MSI の展開と版の読み取りを開始します。'
+        $extractedVersion = Get-MsiPayloadProductVersion -MsiPath $msiPath -ExtractDirectory (Join-Path $runRootFullPath 'msi-payload')
+        if ($extractedVersion -cne $publishedProductVersion) {
+            throw [DistributionE2EException]::new('PRODUCT_BUILD_FAILED', "MSI の中の ProductVersion が publish payload と一致しません: expected=$publishedProductVersion, actual=$extractedVersion")
+        }
+        $assertions.Add('MSI を導入せずに展開し、実行ファイルの ProductVersion が publish payload と一致した。')
+        Write-Phase 'MSI の展開と版の読み取りが完了しました。'
 
-    Write-Phase '隔離した MSI major upgrade の検証を開始します。'
-    Invoke-ExternalCommand `
-        -FilePath 'pwsh' `
-        -Arguments @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Invoke-MsiUpgradeE2E.ps1'),
-            '-PublishDirectory', $publishDirectory, '-RunRoot', $runRootFullPath,
-            '-ArtifactsDirectory', $artifactsFullPath) `
-        -Label 'MSI major upgrade E2E' `
-        -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
-    $assertions.Add('隔離 MSI で高 FileVersion の欠落再現、更新後の全 payload・WinUI 起動・設定/タスク保持を確認した。')
+        Write-Phase '隔離した MSI major upgrade の検証を開始します。'
+        Invoke-ExternalCommand `
+            -FilePath 'pwsh' `
+            -Arguments @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Invoke-MsiUpgradeE2E.ps1'),
+                '-PublishDirectory', $publishDirectory, '-RunRoot', $runRootFullPath,
+                '-ArtifactsDirectory', $artifactsFullPath) `
+            -Label 'MSI major upgrade E2E' `
+            -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
+        $assertions.Add('隔離 MSI で高 FileVersion の欠落再現、更新後の全 payload・WinUI 起動・設定/タスク保持を確認した。')
+    }
 
     $msiScenarioStarted = $true
     $msiInstallAttempted = $true
@@ -673,17 +686,19 @@ try {
     Write-Phase 'MSI silent uninstall の検証が完了しました。'
     $msiInstallAttempted = $false
 
-    # MSIX は MSI を削除した後に確認する（2 つは併用できない）。署名には使い捨ての鍵を使う。
-    Write-Phase 'MSIX の署名、導入、起動、削除の検証を開始します。'
-    Invoke-ExternalCommand `
-        -FilePath 'pwsh' `
-        -Arguments @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Invoke-MsixE2E.ps1'),
-            '-PublishDirectory', $publishDirectory, '-MsiPath', $msiPath, '-RunRoot', $runRootFullPath,
-            '-ArtifactsDirectory', $artifactsFullPath) `
-        -Label 'MSIX E2E' `
-        -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
-    $assertions.Add('使い捨ての鍵で署名した MSIX を .appinstaller から導入し、全 payload・WinUI 起動・削除後の設定保持を確認した。')
-    Write-Phase 'MSIX の検証が完了しました。'
+    if ($DistributionTarget -ne 'Msi') {
+        # MSIX は MSI を削除した後に確認する（2 つは併用できない）。署名には使い捨ての鍵を使う。
+        Write-Phase 'MSIX の署名、導入、起動、削除の検証を開始します。'
+        Invoke-ExternalCommand `
+            -FilePath 'pwsh' `
+            -Arguments @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Invoke-MsixE2E.ps1'),
+                '-PublishDirectory', $publishDirectory, '-MsiPath', $msiPath, '-RunRoot', $runRootFullPath,
+                '-ArtifactsDirectory', $artifactsFullPath) `
+            -Label 'MSIX E2E' `
+            -FailureCategory 'PRODUCT_INSTALL_FAILED' | Out-Null
+        $assertions.Add('使い捨ての鍵で署名した MSIX を .appinstaller から導入し、全 payload・WinUI 起動・削除後の設定保持を確認した。')
+        Write-Phase 'MSIX の検証が完了しました。'
+    }
 }
 catch [DistributionE2EException] {
     $failureCategory = $_.Exception.Category
@@ -741,6 +756,7 @@ finally {
         Write-ArtifactJson -Name 'distribution.json' -Value ([ordered]@{
             schemaVersion = 2
             scenarioId = $manifest.id
+            distributionTarget = $DistributionTarget
             expectedVersion = $expectedVersion
             publishFileCount = $publishFileCount
             publishedFileVersion = $publishedFileVersion

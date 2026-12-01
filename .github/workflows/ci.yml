@@ -161,7 +161,7 @@ jobs:
       - name: Run distribution E2E
         id: distribution_e2e
         shell: pwsh
-        run: ./tests/e2e/scripts/Invoke-E2E.ps1 -Phase Headless -Scenario distribution-install -ArtifactsDirectory ./artifacts/e2e-distribution
+        run: ./tests/e2e/scripts/Invoke-E2E.ps1 -Phase Headless -Scenario distribution-install -DistributionTarget Msi -ArtifactsDirectory ./artifacts/e2e-distribution
 
       - name: Upload versions
         if: always()
@@ -183,24 +183,60 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload MSIX evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-msix-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            artifacts/e2e-distribution/headless/**/msix.json
-            artifacts/e2e-distribution/headless/**/msix-server.log
-            artifacts/e2e-distribution/headless/**/msix-app.log
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Upload failure artifacts
         if: ${{ always() && steps.distribution_e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
         with:
           name: e2e-distribution-failure-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/e2e-distribution/headless
+          if-no-files-found: error
+          retention-days: 14
+
+  # MSI の検証と並列に実行して、CI の壁時計を短くする（#612）。MSI を削除した環境へ MSIX を導入する
+  # 確認のため、この job でも MSI のビルド、導入、削除を行う。
+  msix-e2e:
+    runs-on: windows-2025
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet-setup
+
+      - name: Run MSIX E2E
+        id: msix_e2e
+        shell: pwsh
+        run: ./tests/e2e/scripts/Invoke-E2E.ps1 -Phase Headless -Scenario distribution-install -DistributionTarget Msix -ArtifactsDirectory ./artifacts/e2e-msix
+
+      - name: Upload versions
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-msix-versions-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/e2e-msix/headless/**/versions.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload MSIX evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-msix-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/e2e-msix/headless/**/msix.json
+            artifacts/e2e-msix/headless/**/msix-server.log
+            artifacts/e2e-msix/headless/**/msix-app.log
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload failure artifacts
+        if: ${{ always() && steps.msix_e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-msix-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/e2e-msix/headless
           if-no-files-found: error
           retention-days: 14
 
@@ -228,7 +264,7 @@ jobs:
 
   # #220: 壁時計の変化を継続的に追えるよう、job / step の所要時間を job summary へ残す。
   timing-report:
-    needs: [build-and-test, headless-e2e, distribution-e2e, lint]
+    needs: [build-and-test, headless-e2e, distribution-e2e, msix-e2e, lint]
     if: always()
     runs-on: ubuntu-latest
     permissions:

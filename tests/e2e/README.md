@@ -71,11 +71,22 @@ headless 境界は #307、#222、#223 のスコープです。`distribution-inst
 既存インストール、製品登録、Task Scheduler タスク、実行中プロセスを開始前に検出した
 場合は変更せず失敗します。
 
+CI は時間を短くするため、`-DistributionTarget` で対象を分けて 2 つの job で実行します（#612）。
+
+| job | `-DistributionTarget` | 検証する範囲 |
+|---|---|---|
+| `distribution-e2e` | `Msi` | publish、MSI の build・定義と展開の検証・更新の回帰検証・silent install / uninstall |
+| `msix-e2e` | `Msix` | publish、MSI の build・silent install / uninstall、MSIX の署名・導入・起動・削除 |
+
+指定しない場合は `All` で、1 つの実行環境ですべてを検証します。`msix-e2e` も MSI の導入と削除を行うのは、
+MSI を削除した環境へ MSIX を導入できることを確認するためです。
+
 ### MSI 更新の回帰検証（#525）
 
 `distribution-install` は `Invoke-MsiUpgradeE2E.ps1` で製品名・UpgradeCode・配置先・
 レジストリ・ショートカット・タスク名を一意に変えた MSI を生成します。WiX 定義と
-依存バージョンは本体と共通です。旧製品の2DLLだけを高い FileVersion の fixture にして、
+依存バージョンは本体と共通です。この検証用の MSI は、ビルドを速くするため圧縮しません（#612）。配布する形式の
+MSI は、通常の圧縮のまま導入と削除を確認します。旧製品の2DLLだけを高い FileVersion の fixture にして、
 強制配置を外した対照 MSI で欠落が再現することを確認します。修正版では高 FileVersion・
 通常更新・同版再ビルドの置換・同じ MSI の再実行後に、全 payload の存在と SHA256、
 設定・専用データ・カスタムタスクの保持を照合します。WinUI の実起動後に生成される
