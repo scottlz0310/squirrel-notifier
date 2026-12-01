@@ -9,10 +9,11 @@ function Get-ReleaseAssetNames {
     param([Parameter(Mandatory)][string]$Version)
 
     return [ordered]@{
-        Msi          = "SquirrelNotifier-Setup-$Version-x64.msi"
-        Msix         = "SquirrelNotifier-$Version-x64.msix"
-        AppInstaller = 'SquirrelNotifier.appinstaller'
-        Certificate  = 'SquirrelNotifier-signing.cer'
-        Checksums    = 'checksums-x64.txt'
+        Msi           = "SquirrelNotifier-Setup-$Version-x64.msi"
+        Msix          = "SquirrelNotifier-$Version-x64.msix"
+        AppInstaller  = 'SquirrelNotifier.appinstaller'
+        Certificate   = 'SquirrelNotifier-signing.cer'
+        InstallScript = 'install.ps1'
+        Checksums     = 'checksums-x64.txt'
     }
 }

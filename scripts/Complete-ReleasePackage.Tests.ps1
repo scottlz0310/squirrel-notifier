@@ -38,7 +38,7 @@ Describe '配布物の署名と仕上げ' {
         }
     }
 
-    It '署名してから .appinstaller、公開証明書、checksum をそろえる' {
+    It '署名してから .appinstaller、公開証明書、install.ps1、checksum をそろえる' {
         $arguments = $script:Arguments
 
         & $script:ScriptPath @arguments 6> $null
@@ -48,7 +48,10 @@ Describe '配布物の署名と仕上げ' {
         $appInstaller.DocumentElement.Uri | Should -Be 'https://github.com/owner/repo/releases/latest/download/SquirrelNotifier.appinstaller'
         (Get-FileHash -LiteralPath (Join-Path $script:Directory 'SquirrelNotifier-signing.cer')).Hash |
             Should -Be (Get-FileHash -LiteralPath $script:Cer).Hash
-        # checksum は署名後の内容で、添付する 4 件をすべて含む
+        $installScript = Get-Content -LiteralPath (Join-Path $script:Directory 'install.ps1') -Raw
+        $installScript | Should -BeLike "*CertificateThumbprint = '$($script:Key.Thumbprint)'*"
+        $installScript | Should -BeLike '*https://github.com/owner/repo/releases/latest/download*'
+        # checksum は署名後の内容で、添付するファイルをすべて含む
         { Assert-ReleasePackageFiles -Directory $script:Directory -Version '1.2.3' } | Should -Not -Throw
     }
 

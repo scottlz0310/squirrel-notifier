@@ -83,7 +83,15 @@ dotnet build winui3\SquirrelNotifier.WinUI3.sln -c Release -p:Platform=x64
 
 #### MSIX 版
 
-リリースには、署名した MSIX（`SquirrelNotifier-<version>-x64.msix`）と、導入と更新に使う `.appinstaller` も添付します。署名は自己署名のため、利用する各マシンで公開証明書の信頼登録が必要です。MSI 版とは併用できません。導入手順は [MSIX パッケージ](docs/msix.md#導入)、MSI 版との間の乗り換えは[乗り換え](docs/msix.md#乗り換え)を参照してください。
+リリースには、署名した MSIX（`SquirrelNotifier-<version>-x64.msix`）と、導入と更新に使う `.appinstaller` も添付します。署名は自己署名のため、利用する各マシンで公開証明書の信頼登録が必要です。MSI 版とは併用できません。
+
+管理者ではない PowerShell で次の 1 行を実行すると、信頼登録と導入を行います。管理者の確認は、証明書が未登録の場合だけ表示されます（`install.ps1` は v0.27.1 より後のリリースに添付します）。
+
+```powershell
+iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1).Content).TrimStart([char]0xFEFF))
+```
+
+内容を確認してから実行する方法と手動の手順は [MSIX パッケージ](docs/msix.md#導入)、MSI 版との間の乗り換えは[乗り換え](docs/msix.md#乗り換え)を参照してください。
 
 #### アンインストール
 

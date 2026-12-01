@@ -12,14 +12,39 @@ Windows Sandbox（OS build 26100）で、v0.26.1 の MSI の実行ファイル�
 
 MSI 版を使っている場合は、先に [MSI 版から MSIX 版へ](#msi-版から-msix-版へ)の手順でアンインストールします。
 
+管理者ではない PowerShell で、次の 1 行を実行します。**`install.ps1` は v0.27.1 より後のリリースに添付します。**
+
+```powershell
+iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1).Content).TrimStart([char]0xFEFF))
+```
+
+スクリプトは次の順に処理し、途中で失敗した場合は理由を表示して中止します。
+
+1. MSI 版が導入されていれば、何も変更せずに、[乗り換え](#乗り換え)を案内して中止する。
+2. 公開証明書を取得し、拇印がスクリプトに埋め込まれた値と一致することを確かめる。
+3. 証明書が未登録の場合だけ、登録の処理を管理者権限で実行する（管理者の確認が 1 回表示されます）。
+4. 元の利用者として、`.appinstaller` の固定 URL を指定して導入し、状態を確かめる。導入済みの場合は、導入し直さない。
+
+この方法で導入すると、アプリ内で[更新を適用](#更新の適用)できます。
+
+拇印の確認で防げるのは、添付物の取り違えや不整合です。スクリプトも同じ Release から取得するため、Release 自体が改ざんされた場合は防げません。
+
+### 内容を確認してから実行する
+
+```powershell
+iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1 -OutFile "$HOME\Downloads\install.ps1"
+notepad "$HOME\Downloads\install.ps1"
+powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"
+```
+
+### 手動で導入する
+
 1. 最新の[リリース](https://github.com/scottlz0310/squirrel-notifier/releases/latest)から `SquirrelNotifier-signing.cer` をダウンロードし、[信頼登録](#信頼登録利用する各マシン)します。マシンごとに 1 回だけです。
 2. 管理者ではない PowerShell で、`.appinstaller` の固定 URL を指定して導入します。
 
    ```powershell
    Add-AppxPackage -AppInstallerFile https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/SquirrelNotifier.appinstaller
    ```
-
-この方法で導入すると、アプリ内で[更新を適用](#更新の適用)できます。
 
 ## MSI 版との併用
 
@@ -45,7 +70,7 @@ MSI 版と MSIX 版は併用できません。2 つは同じデータディレ�
 2. 公開証明書をダウンロードし、[信頼登録](#信頼登録利用する各マシン)します。
 3. トレイアイコンの右クリックメニューの「終了」で、アプリを終了します。**終了せずにアンインストールすると、削除は成功しても、起動中のプロセスが残ります。**
 4. 「設定 > アプリ > インストールされているアプリ」で「Squirrel Notifier」をアンインストールします。スタートメニューの項目と、自動起動タスクも削除されます。
-5. [導入](#導入)の手順 2 で MSIX 版を導入し、スタートメニューの「Squirrel Notifier (MSIX)」から起動します。
+5. [導入](#導入)の 1 行（または手動の手順 2）で MSIX 版を導入し、スタートメニューの「Squirrel Notifier (MSIX)」から起動します。
 6. ログオン時に起動する場合は、設定画面の「自動起動」を有効にします（[既定は無効](#自動起動)です）。
 
 ### MSIX 版から MSI 版へ
@@ -64,7 +89,8 @@ Windows Sandbox（OS build 26100、Smart App Control は Sandbox 内で無効化
 | `winui3/SquirrelNotifier.Msix/Assets/` | ロゴ。`assets/squirrel-notifier.png` から作成した |
 | `winui3/SquirrelNotifier.Msix/SquirrelNotifier-signing.cer` | 署名の公開証明書 |
 | `scripts/Build-MsixPackage.ps1` | 生成（手元の証明書を指定すれば署名もする） |
-| `scripts/Complete-ReleasePackage.ps1` | 公開の工程の署名と、`.appinstaller`・checksum の生成 |
+| `scripts/Complete-ReleasePackage.ps1` | 公開の工程の署名と、`.appinstaller`・`install.ps1`・checksum の生成 |
+| `scripts/Install-SquirrelNotifier.ps1` | `install.ps1` の雛形。値は `scripts/Get-InstallScriptContent.ps1` が定義元から置き換える |
 
 パッケージ名は `scottlz0310.SquirrelNotifier`、発行者は `CN=scottlz0310` です。どちらかを変えると、導入済みの環境を更新できなくなります。
 
@@ -108,8 +134,8 @@ Add-AppxPackage .\SquirrelNotifier-<版>-x64.msix
    - 鍵の拇印がコミットされた公開証明書と一致し、件名がマニフェストの Publisher と一致し、有効期間内の場合だけ署名します。それ以外は公開を止めます。
    - 実行環境の Windows SDK の `signtool` で署名し、タイムスタンプを付けます。鍵は署名の間だけ証明書ストアに置きます。
    - 署名の検証（署名のジョブと、公開前の確認）は、公開証明書をその実行環境の `LocalMachine\TrustedPeople` へ一時的に登録し、状態が `Valid` の場合だけ合格します。管理者権限が要ります。
-3. `.appinstaller`、公開証明書、checksum をそろえて draft に添付します。
-4. draft から取得し直して、checksum、署名者とタイムスタンプ、MSIX の識別子と版、中の実行ファイルの ProductVersion（対象 SHA を含む）、公開証明書、`.appinstaller` の内容を確認してから公開します。
+3. `.appinstaller`、公開証明書、`install.ps1`、checksum をそろえて draft に添付します。
+4. draft から取得し直して、checksum、署名者とタイムスタンプ、MSIX の識別子と版、中の実行ファイルの ProductVersion（対象 SHA を含む）、公開証明書、`.appinstaller` と `install.ps1` の内容を確認してから公開します。
 
 Release に添付するファイルは次のとおりです。
 
@@ -119,13 +145,14 @@ Release に添付するファイルは次のとおりです。
 | `SquirrelNotifier-<版>-x64.msix` | 署名した MSIX |
 | `SquirrelNotifier.appinstaller` | 導入と更新の確認に使う。固定 URL を保つため、名前に版を含めない |
 | `SquirrelNotifier-signing.cer` | 信頼登録する公開証明書 |
-| `checksums-x64.txt` | 上の 4 件の SHA256 |
+| `install.ps1` | 信頼登録と導入を行う。期待する証明書の拇印を埋め込むため、名前に版を含めない |
+| `checksums-x64.txt` | 上の 5 件の SHA256 |
 
 `.appinstaller` の自身の URI は `releases/latest/download/SquirrelNotifier.appinstaller` で、導入したマシンはこの URI を記録します。`MainPackage` の URI は、その版のタグの MSIX を指します。適用は利用者がアプリで選んだ場合だけ行うため、`UpdateSettings`（OS の自動更新）は指定しません。
 
 ## 公開後の確認
 
-配布 E2E は使い捨ての鍵と手元の配信先で確認するため、次は公開したリリースで確認します。実デスクトップの
+配布 E2E は使い捨ての鍵と手元の配信先で確認し、管理者として実行するため、次は公開したリリースで確認します。実デスクトップの
 ランブックは、常駐中の MSI 版と併用できないため、MSIX 版を対象にしません。結果は
 [#569](https://github.com/scottlz0310/squirrel-notifier/issues/569) に記録します。確認には、Smart App Control が
 オフで、MSI 版がないマシンを使います。
@@ -138,6 +165,12 @@ Release に添付するファイルは次のとおりです。
 - [ ] 設定画面で自動起動を有効にすると、ログオン時にトレイへ常駐する
 - [ ] パッケージ版から reviewer を起動し、完了まで確認できる
 - [ ] MSI 版を使っていたマシンで、[乗り換え](#msi-版から-msix-版へ)の手順で移れる
+
+`install.ps1` を最初に添付したリリース:
+
+- [ ] Release に `install.ps1` があり、`checksums-x64.txt` に含まれる
+- [ ] 証明書が未登録のマシンで、管理者ではない PowerShell の 1 行で導入でき、管理者の確認は 1 回だけ表示される（Windows PowerShell 5.1 と PowerShell 7）
+- [ ] 導入後に、アプリ内で次の版への更新を適用できる
 
 その次のリリース:
 
@@ -163,15 +196,15 @@ Environment の用意、証明書の作成、secret `MSIX_SIGNING_PFX` の登録
 
 ### 信頼登録（利用する各マシン）
 
-管理者の PowerShell で、公開証明書（リリースに添付した `SquirrelNotifier-signing.cer`）を「信頼されたユーザー」へ登録します。登録すると、この鍵で署名したパッケージをそのマシンに導入できるようになります。
+[導入](#導入)の `install.ps1` は、この登録を行います。手動で行う場合は、管理者の PowerShell で、公開証明書（リリースに添付した `SquirrelNotifier-signing.cer`）を「信頼されたユーザー」へ登録します。登録すると、この鍵で署名したパッケージをそのマシンに導入できるようになります。管理者の PowerShell はダウンロード先と別のフォルダで始まるため、ファイルの場所を指定します。
 
 ```powershell
-Import-Certificate -FilePath .\SquirrelNotifier-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Import-Certificate -FilePath "$env:USERPROFILE\Downloads\SquirrelNotifier-signing.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople
 ```
 
 ### 更新
 
-期限が切れる前に `./scripts/create-cert.ps1 -Force` で作り直し、公開証明書をコミットします。件名が同じなのでパッケージの識別子は変わりません。**`-Force` を実行すると、公開の workflow が使う secret はその時点で新しい鍵に切り替わります。公開証明書をコミットして、利用する各マシンへの信頼登録が終わるまで、リリースを公開しません。** 登録していないマシンでは、更新の適用が失敗します。secret の鍵とコミットされた公開証明書が一致しない間は、署名のジョブが公開を止めます。導入済みのアプリは、期限が切れても動き続けます。鍵が漏れた場合は、作り直したうえで、各マシンから古い証明書を削除します。
+期限が切れる前に `./scripts/create-cert.ps1 -Force` で作り直し、公開証明書をコミットします。件名が同じなのでパッケージの識別子は変わりません。**`-Force` を実行すると、公開の workflow が使う secret はその時点で新しい鍵に切り替わります。公開証明書をコミットして、利用する各マシンへの信頼登録が終わるまで、リリースを公開しません。** `install.ps1` は公開中のリリースの証明書を登録するため、公開前の新しい証明書は[手動](#信頼登録利用する各マシン)で登録します。公開した後に登録する場合は、`install.ps1` を実行し直します（導入済みの環境では、登録だけを行います）。 登録していないマシンでは、更新の適用が失敗します。secret の鍵とコミットされた公開証明書が一致しない間は、署名のジョブが公開を止めます。導入済みのアプリは、期限が切れても動き続けます。鍵が漏れた場合は、作り直したうえで、各マシンから古い証明書を削除します。
 
 ## 自動起動
 

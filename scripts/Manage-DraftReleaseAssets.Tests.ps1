@@ -23,7 +23,7 @@ Describe 'draft の添付と再取得' {
             if ($Arguments[1] -eq 'view') { $global:DraftAssetsTestRelease | ConvertTo-Json }
         }
         New-Item -ItemType Directory -Path $script:Directory | Out-Null
-        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer')) {
+        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer', 'install.ps1')) {
             Set-Content (Join-Path $script:Directory $name) "$name fixture"
             "$((Get-FileHash -LiteralPath (Join-Path $script:Directory $name)).Hash)  $name"
         }
@@ -57,8 +57,8 @@ Describe 'draft の添付と再取得' {
         Mock pwsh { $global:LASTEXITCODE = 0 }
         Mock Get-MsiPayloadProductVersion { '1.2.3+' + ('a' * 40) }
         { Invoke-Assets Verify } | Should -Not -Throw
-        # 表示 1 回と、配布物 5 件の取得
-        Should -Invoke gh -Times 6 -Exactly
+        # 表示 1 回と、添付ファイルごとの取得
+        Should -Invoke gh -Times (1 + @((Get-ReleaseAssetNames -Version '1.2.3').Values).Count) -Exactly
         Should -Invoke Assert-ReleaseMsix -Times 1 -Exactly -ParameterFilter {
             $ProductVersion -ceq ('1.2.3+' + ('a' * 40)) -and $ReleaseBaseUri -ceq 'https://github.com/owner/repo/releases'
         }

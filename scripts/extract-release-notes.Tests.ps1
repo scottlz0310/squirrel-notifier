@@ -135,6 +135,24 @@ Describe 'extract-release-notes' {
         $r.Contains('SquirrelNotifier.appinstaller') | Should -Be $Included
         $r.Contains('SquirrelNotifier-signing.cer') | Should -Be $Included
     }
+
+    It 'リポジトリのテンプレートは、install.ps1 の案内を 0.27.1 より後の版だけに載せる: <Version>' -ForEach @(
+        @{ Version = '0.27.1'; Included = $false }
+        @{ Version = '0.27.2'; Included = $true }
+    ) {
+        $changelog = Join-Path $script:WorkDir 'CHANGELOG-install.md'
+        Set-Content -LiteralPath $changelog -Value "## [$Version] - 2026-01-01
+### Added
+- 項目"
+        $out = Join-Path $script:WorkDir "install-$Version.md"
+
+        & $script:ScriptPath -Version $Version -ChangelogPath $changelog -OutPath $out -TemplatePath (Join-Path $PSScriptRoot '../.github/RELEASE_TEMPLATE.md') 6> $null
+
+        $r = Get-Content -LiteralPath $out -Raw
+        $r.Contains('/releases/latest/download/install.ps1') | Should -Be $Included
+        # 手動で導入する手順は、スクリプトのある版でも残す
+        $r.Contains('Import-Certificate') | Should -BeTrue
+    }
 }
 
 Describe 'RELEASE_TEMPLATE.md' {
