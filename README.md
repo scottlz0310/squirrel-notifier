@@ -337,7 +337,7 @@ GitHub Actionsを使用した自動ビルド・テスト・リリースを実装
   - ユニットテスト（80%カバレッジ必須）と Codecov への送信
   - headless E2E と配布物 E2E
   - Lint（dotnet format、code-behind の行数チェック）
-  - セキュリティスキャン（CodeQL）
+- **CodeQL**（[codeql.yml](.github/workflows/codeql.yml)）: `main` / `develop` への push と PR、週次、手動実行。C#（実ビルド）とワークフローの定義を解析する。CodeQL の既定セットアップは使わない
 - **その他の検査**: PowerShell スクリプトのテスト、CHANGELOG の検査、ランブック結果の検査（いずれも [workflows](.github/workflows) で定義）
 - **Release**: release-automate で準備 PR を作成し、マージ後の公開承認を経て x64 のタグ・draft・成果物検証・公開を実行（[運用手順](docs/release-automation.md)）
 - **Renovate**: 依存関係の自動更新（[renovate.json](renovate.json) と共有プリセットに従う）
