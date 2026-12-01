@@ -14,7 +14,7 @@ required: true
 
 ## 手順
 
-1. 環境を起動し（isolated-launch の手順 1 と同じ。`-Scenario register-while-stopped`）、購読が始まるまで待つ（isolated-launch の手順 2 と同じ）
+1. 環境を起動し（isolated-launch の手順 1 と同じ。`-Scenario register-while-stopped`）、購読が始まるまで待ってテスト用ウィンドウを最大化する（isolated-launch の手順 2 と同じ）
 2. 購読を止める。停止は `StatusText` ではなくボタンの状態で判定する（停止後も `StatusText` は `Subscribed.` のまま）
 
    ```powershell
