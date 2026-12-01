@@ -113,6 +113,7 @@ jobs:
             release-output/*.appinstaller
             release-output/*.cer
             release-output/install.ps1
+            release-output/uninstall.ps1
             release-output/checksums-x64.txt
           if-no-files-found: error
           retention-days: 30

@@ -35,6 +35,18 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 詳しくは [MSIX パッケージ](https://github.com/scottlz0310/squirrel-notifier/blob/main/docs/msix.md) を参照してください。
 
+<!-- /after -->
+<!-- after: 0.28.0 -->
+#### アンインストール
+管理者ではない PowerShell で、次の 1 行を実行します。MSIX 版を削除し、署名の証明書の信頼登録を解除します（この PC のほかの利用者が MSIX 版を使っている場合は、登録を残します）。管理者の確認は、登録されている場合だけ表示されます。設定とログは残ります。
+
+```powershell
+iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1).Content).TrimStart([char]0xFEFF))
+```
+
+<!-- /after -->
+<!-- after: 0.26.1 -->
+
 ### 以前のセットアップ Zip を使っている場合
 セットアップ Zip の配布は終了しました。アプリを終了し、展開したフォルダで `uninstall.cmd -KeepSettings` を実行してからフォルダを削除し、MSI をインストールしてください。設定は引き継がれます。
 

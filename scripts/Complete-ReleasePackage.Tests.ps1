@@ -38,7 +38,7 @@ Describe '配布物の署名と仕上げ' {
         }
     }
 
-    It '署名してから .appinstaller、公開証明書、install.ps1、checksum をそろえる' {
+    It '署名してから .appinstaller、公開証明書、install.ps1、uninstall.ps1、checksum をそろえる' {
         $arguments = $script:Arguments
 
         & $script:ScriptPath @arguments 6> $null
@@ -51,6 +51,8 @@ Describe '配布物の署名と仕上げ' {
         $installScript = Get-Content -LiteralPath (Join-Path $script:Directory 'install.ps1') -Raw
         $installScript | Should -BeLike "*CertificateThumbprint = '$($script:Key.Thumbprint)'*"
         $installScript | Should -BeLike '*https://github.com/owner/repo/releases/latest/download*'
+        Get-Content -LiteralPath (Join-Path $script:Directory 'uninstall.ps1') -Raw |
+            Should -BeLike "*CertificateThumbprint = '$($script:Key.Thumbprint)'*"
         # checksum は署名後の内容で、添付するファイルをすべて含む
         { Assert-ReleasePackageFiles -Directory $script:Directory -Version '1.2.3' } | Should -Not -Throw
     }

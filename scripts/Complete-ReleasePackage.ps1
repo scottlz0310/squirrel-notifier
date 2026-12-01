@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    ビルド済みの配布物に署名し、.appinstaller、公開証明書、install.ps1、checksum をそろえる（#569、#601）。
+    ビルド済みの配布物に署名し、.appinstaller、公開証明書、install.ps1、uninstall.ps1、checksum をそろえる（#569、#601、#608）。
 
 .DESCRIPTION
     Build-ReleasePackage.ps1 の出力（MSI と未署名の MSIX）を受け取る。署名の鍵は環境変数
@@ -31,7 +31,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Get-ReleaseAssetNames.ps1')
 . (Join-Path $PSScriptRoot 'Get-AppInstallerContent.ps1')
-. (Join-Path $PSScriptRoot 'Get-InstallScriptContent.ps1')
+. (Join-Path $PSScriptRoot 'Get-ReleaseScriptContent.ps1')
 . (Join-Path $PSScriptRoot 'Invoke-MsixSigning.ps1')
 & (Join-Path $PSScriptRoot 'Assert-ReleaseVersion.ps1') -Version $Version
 
@@ -72,12 +72,17 @@ Invoke-MsixSigning -PackagePath $msixPath -PfxBase64 $pfx -CertificatePath $Cert
     (Get-AppInstallerContent -Version $Version -ReleaseBaseUri $ReleaseBaseUri),
     [System.Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath $CertificatePath -Destination (Join-Path $Directory $names.Certificate) -Force
-$installScript = Get-InstallScriptContent -Version $Version -ReleaseBaseUri $ReleaseBaseUri -CertificatePath $CertificatePath
-[System.IO.File]::WriteAllBytes(
-    (Join-Path $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory) $names.InstallScript),
-    (Get-InstallScriptBytes -Content $installScript))
+$scripts = [ordered]@{
+    $names.InstallScript   = Get-InstallScriptContent -Version $Version -ReleaseBaseUri $ReleaseBaseUri -CertificatePath $CertificatePath
+    $names.UninstallScript = Get-UninstallScriptContent -Version $Version -CertificatePath $CertificatePath
+}
+foreach ($name in $scripts.Keys) {
+    [System.IO.File]::WriteAllBytes(
+        (Join-Path $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory) $name),
+        (Get-ReleaseScriptBytes -Content $scripts[$name]))
+}
 
-$lines = foreach ($name in @($names.Msi, $names.Msix, $names.AppInstaller, $names.Certificate, $names.InstallScript)) {
+$lines = foreach ($name in @($names.Msi, $names.Msix, $names.AppInstaller, $names.Certificate, $names.InstallScript, $names.UninstallScript)) {
     "$((Get-FileHash -LiteralPath (Join-Path $Directory $name) -Algorithm SHA256).Hash)  $name"
 }
 $lines | Set-Content -LiteralPath (Join-Path $Directory $names.Checksums) -Encoding ascii

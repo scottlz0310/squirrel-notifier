@@ -46,6 +46,30 @@ powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"
    Add-AppxPackage -AppInstallerFile https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/SquirrelNotifier.appinstaller
    ```
 
+## アンインストール
+
+管理者ではない PowerShell で、次の 1 行を実行します。**`uninstall.ps1` は v0.28.0 より後のリリースに添付します。**
+
+```powershell
+iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1).Content).TrimStart([char]0xFEFF))
+```
+
+スクリプトは次の順に処理し、途中で失敗した場合は理由を表示して中止します。
+
+1. 現在の利用者の MSIX 版を削除する。起動中のアプリは終了します。削除を確認できない場合は、信頼登録を残して中止する。
+2. 公開証明書が登録されている場合だけ、解除の処理を管理者権限で実行する（管理者の確認が 1 回表示されます）。この PC のほかの利用者に MSIX 版が残っている場合は、その利用者の更新が失敗しないように、登録を残して終わります。導入の有無を確認できない場合も、登録を残して中止します。削除するのは、拇印がスクリプトに埋め込まれた値と一致する証明書だけです。
+
+導入していない場合と、登録していない場合は、何も変更せずに終わります。管理者の確認を取り消した場合は、同じ 1 行を実行し直すと、解除だけを行います。設定とログ（`%LocalAppData%\SquirrelNotifier`）は削除しません。MSI 版は変更しません。
+
+ほかの利用者がアンインストールした後に同じ 1 行を実行すると、残した登録を解除します。
+
+署名の証明書を[更新](#更新)した後は、最新の `uninstall.ps1` が解除するのは新しい証明書だけです。古い証明書は手動で削除します。
+
+### 手動でアンインストールする
+
+1. 「設定 > アプリ > インストールされているアプリ」で「Squirrel Notifier (MSIX)」をアンインストールします。起動中のアプリは、アンインストールで終了します。
+2. この PC のほかの利用者が MSIX 版を使っていないことを確かめてから、「コンピューター証明書の管理」（`certlm.msc`）の「信頼されたユーザー > 証明書」で、公開証明書の登録を削除します。件名（`CN=scottlz0310`）が同じ別の証明書がある場合があるため、拇印が `SquirrelNotifier-signing.cer` と一致するものだけを削除します。
+
 ## MSI 版との併用
 
 MSI 版と MSIX 版は併用できません。2 つは同じデータディレクトリを使います。MSIX 版の表示名は、MSI 版（`Squirrel Notifier`）と見分けられるように `Squirrel Notifier (MSIX)` です。乗り換える場合は、[乗り換え](#乗り換え)の手順で、使っている版をアンインストールしてから、もう片方をインストールします。後から入れる側を、次の方法で拒否します。
@@ -75,9 +99,8 @@ MSI 版と MSIX 版は併用できません。2 つは同じデータディレ�
 
 ### MSIX 版から MSI 版へ
 
-1. 「設定 > アプリ > インストールされているアプリ」で「Squirrel Notifier (MSIX)」をアンインストールします。起動中のアプリは、アンインストールで終了します。
+1. [アンインストール](#アンインストール)の 1 行で、MSIX 版の削除と信頼登録の解除を行います。MSIX 版に戻す予定がある場合は、手動の手順 1 だけを行います。
 2. MSI をインストールし、スタートメニューの「Squirrel Notifier」から起動します。新規インストールのため、自動起動タスクを登録します。登録されない環境では、設定画面の「自動起動」を有効にします。
-3. MSIX 版を使わなくなる場合は、「コンピューター証明書の管理」（`certlm.msc`）の「信頼されたユーザー > 証明書」から、公開証明書の登録を削除します。件名（`CN=scottlz0310`）が同じ別の証明書がある場合があるため、拇印が `SquirrelNotifier-signing.cer` と一致するものだけを削除します。
 
 Windows Sandbox（OS build 26100、Smart App Control は Sandbox 内で無効化）で、v0.26.1 の MSI から開発版の MSIX へ、続けて開発版の MSI へ乗り換え、設定の引き継ぎ、削除されるもの、再インストールを確認しました。アンインストールは `msiexec /x` と `Remove-AppxPackage` で行い、設定アプリの画面操作は確認していません。
 
@@ -89,8 +112,9 @@ Windows Sandbox（OS build 26100、Smart App Control は Sandbox 内で無効化
 | `winui3/SquirrelNotifier.Msix/Assets/` | ロゴ。`assets/squirrel-notifier.png` から作成した |
 | `winui3/SquirrelNotifier.Msix/SquirrelNotifier-signing.cer` | 署名の公開証明書 |
 | `scripts/Build-MsixPackage.ps1` | 生成（手元の証明書を指定すれば署名もする） |
-| `scripts/Complete-ReleasePackage.ps1` | 公開の工程の署名と、`.appinstaller`・`install.ps1`・checksum の生成 |
-| `scripts/Install-SquirrelNotifier.ps1` | `install.ps1` の雛形。値は `scripts/Get-InstallScriptContent.ps1` が定義元から置き換える |
+| `scripts/Complete-ReleasePackage.ps1` | 公開の工程の署名と、`.appinstaller`・`install.ps1`・`uninstall.ps1`・checksum の生成 |
+| `scripts/Install-SquirrelNotifier.ps1` | `install.ps1` の雛形。値は `scripts/Get-ReleaseScriptContent.ps1` が定義元から置き換える |
+| `scripts/Uninstall-SquirrelNotifier.ps1` | `uninstall.ps1` の雛形。値の置き換えは `install.ps1` と同じ |
 
 パッケージ名は `scottlz0310.SquirrelNotifier`、発行者は `CN=scottlz0310` です。どちらかを変えると、導入済みの環境を更新できなくなります。
 
@@ -134,8 +158,8 @@ Add-AppxPackage .\SquirrelNotifier-<版>-x64.msix
    - 鍵の拇印がコミットされた公開証明書と一致し、件名がマニフェストの Publisher と一致し、有効期間内の場合だけ署名します。それ以外は公開を止めます。
    - 実行環境の Windows SDK の `signtool` で署名し、タイムスタンプを付けます。鍵は署名の間だけ証明書ストアに置きます。
    - 署名の検証（署名のジョブと、公開前の確認）は、公開証明書をその実行環境の `LocalMachine\TrustedPeople` へ一時的に登録し、状態が `Valid` の場合だけ合格します。管理者権限が要ります。
-3. `.appinstaller`、公開証明書、`install.ps1`、checksum をそろえて draft に添付します。
-4. draft から取得し直して、checksum、署名者とタイムスタンプ、MSIX の識別子と版、中の実行ファイルの ProductVersion（対象 SHA を含む）、公開証明書、`.appinstaller` と `install.ps1` の内容を確認してから公開します。
+3. `.appinstaller`、公開証明書、`install.ps1`、`uninstall.ps1`、checksum をそろえて draft に添付します。
+4. draft から取得し直して、checksum、署名者とタイムスタンプ、MSIX の識別子と版、中の実行ファイルの ProductVersion（対象 SHA を含む）、公開証明書、`.appinstaller`、`install.ps1`、`uninstall.ps1` の内容を確認してから公開します。
 
 Release に添付するファイルは次のとおりです。
 
@@ -146,7 +170,8 @@ Release に添付するファイルは次のとおりです。
 | `SquirrelNotifier.appinstaller` | 導入と更新の確認に使う。固定 URL を保つため、名前に版を含めない |
 | `SquirrelNotifier-signing.cer` | 信頼登録する公開証明書 |
 | `install.ps1` | 信頼登録と導入を行う。期待する証明書の拇印を埋め込むため、名前に版を含めない |
-| `checksums-x64.txt` | 上の 5 件の SHA256 |
+| `uninstall.ps1` | アプリの削除と信頼登録の解除を行う。解除する証明書の拇印を埋め込む |
+| `checksums-x64.txt` | 上の 6 件の SHA256 |
 
 `.appinstaller` の自身の URI は `releases/latest/download/SquirrelNotifier.appinstaller` で、導入したマシンはこの URI を記録します。`MainPackage` の URI は、その版のタグの MSIX を指します。適用は利用者がアプリで選んだ場合だけ行うため、`UpdateSettings`（OS の自動更新）は指定しません。
 
@@ -171,6 +196,12 @@ Release に添付するファイルは次のとおりです。
 - [ ] Release に `install.ps1` があり、`checksums-x64.txt` に含まれる
 - [ ] 証明書が未登録のマシンで、管理者ではない PowerShell の 1 行で導入でき、管理者の確認は 1 回だけ表示される（Windows PowerShell 5.1 と PowerShell 7）
 - [ ] 導入後に、アプリ内で次の版への更新を適用できる
+
+`uninstall.ps1` を最初に添付したリリース:
+
+- [ ] Release に `uninstall.ps1` があり、`checksums-x64.txt` に含まれる
+- [ ] 管理者ではない PowerShell の 1 行で、アプリの削除と信頼登録の解除ができ、設定とログが残る
+- [ ] 続けて `install.ps1` で導入し直せる
 
 その次のリリース:
 

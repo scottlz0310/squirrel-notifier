@@ -1,10 +1,10 @@
-# Pester v5 tests for Install-SquirrelNotifier.ps1 / Get-InstallScriptContent.ps1
+# Pester v5 tests for Install-SquirrelNotifier.ps1 / Get-ReleaseScriptContent.ps1
 # 導入のスクリプトが、拇印の違う証明書を登録しないこと、昇格を必要な場合に限ること、MSI 版がある環境を
 # 変えないこと、公開する内容が定義元の値になることを固定する（#601）。
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'Install-SquirrelNotifier.ps1')
-    . (Join-Path $PSScriptRoot 'Get-InstallScriptContent.ps1')
+    . (Join-Path $PSScriptRoot 'Get-ReleaseScriptContent.ps1')
 
     $key = [System.Security.Cryptography.RSA]::Create(2048)
     $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
@@ -256,7 +256,7 @@ Describe 'Get-InstallScriptContent' {
     }
 
     It '公開するファイルは BOM 付きの UTF-8 にする' {
-        $bytes = Get-InstallScriptBytes -Content $script:Content
+        $bytes = Get-ReleaseScriptBytes -Content $script:Content
 
         $bytes[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
         [Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) | Should -BeExactly $script:Content

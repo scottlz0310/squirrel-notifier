@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    使い捨ての鍵で MSIX に署名し、install.ps1 での信頼登録と導入、起動、削除を検証します（#569、#601）。
+    使い捨ての鍵で MSIX に署名し、install.ps1 での信頼登録と導入、起動、uninstall.ps1 での削除と解除を検証します（#569、#601、#608）。
 
 .DESCRIPTION
     公開の工程と同じ Complete-ReleasePackage.ps1 と Assert-ReleaseMsix.ps1 を、使い捨ての証明書と
@@ -143,24 +143,35 @@ function New-SignedMsixRelease([string]$Version, [string]$ProductVersion, [strin
     Assert-ReleasePackageFiles -Directory $release -Version $Version
     Assert-ReleaseMsix -Directory $release -Version $Version -ProductVersion $ProductVersion -ReleaseBaseUri $ReleaseBaseUri `
         -ExtractDirectory (Join-Path $run 'extract') -CertificatePath $CertificatePath
-    foreach ($name in @($names.AppInstaller, $names.Certificate, $names.InstallScript)) {
+    foreach ($name in @($names.AppInstaller, $names.Certificate, $names.InstallScript, $names.UninstallScript)) {
         Copy-Item -LiteralPath (Join-Path $release $name) -Destination (Join-Path $www 'latest\download')
     }
 }
 
 # 利用者の手順と同じく、取得した内容を iex で実行する。実行環境は管理者のため、昇格の確認は出ない。
 # 出力の日本語は実行環境の文字コードで失われうるため、合否は出力ではなく状態で判定する。
-function Invoke-InstallScriptOneLiner([string]$Shell, [string]$Uri) {
+function Invoke-ReleaseScriptOneLiner([string]$Shell, [string]$Uri) {
     $command = "iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing $Uri).Content).TrimStart([char]0xFEFF))"
     $output = (& $Shell -NoProfile -NonInteractive -Command $command *>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0) { throw "install.ps1 の 1 行での実行に失敗しました（$Shell）: $(Hide-Id $output)" }
+    if ($LASTEXITCODE -ne 0) { throw "$(Split-Path -Leaf $Uri) の 1 行での実行に失敗しました（$Shell）: $(Hide-Id $output)" }
 }
 
 # 内容を確認してから実行する手順と同じく、ダウンロードしたファイルを実行する。
-function Invoke-InstallScriptFile([string]$Shell, [string]$Uri, [string]$Path) {
+function Invoke-ReleaseScriptFile([string]$Shell, [string]$Uri, [string]$Path) {
     Invoke-WebRequest -Uri $Uri -OutFile $Path
     $output = (& $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $Path *>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0) { throw "ダウンロードした install.ps1 の実行に失敗しました（$Shell）: $(Hide-Id $output)" }
+    if ($LASTEXITCODE -ne 0) { throw "ダウンロードした $(Split-Path -Leaf $Uri) の実行に失敗しました（$Shell）: $(Hide-Id $output)" }
+}
+
+function Test-CertificateTrusted([string]$Thumbprint) {
+    $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople', 'LocalMachine')
+    try {
+        $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+        return @($store.Certificates | Where-Object Thumbprint -EQ $Thumbprint).Count -ne 0
+    }
+    finally {
+        $store.Dispose()
+    }
 }
 
 function Get-AppInstallerRequestCount {
@@ -201,8 +212,9 @@ try {
     # 信頼登録と導入は、公開するスクリプトで行う。使い捨ての証明書のため、後始末で必ず登録を解除する。
     $trusted = $true
     $scriptUri = "$releaseBaseUri/latest/download/$($names.InstallScript)"
+    $uninstallUri = "$releaseBaseUri/latest/download/$($names.UninstallScript)"
     $windowsPowerShell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    try { Invoke-InstallScriptOneLiner -Shell $windowsPowerShell -Uri $scriptUri }
+    try { Invoke-ReleaseScriptOneLiner -Shell $windowsPowerShell -Uri $scriptUri }
     finally {
         # 開始時に無いことを確かめているため、実行の後にあるパッケージは、失敗した場合もこの試験が導入したもの
         $package = Get-InstalledPackage
@@ -218,8 +230,8 @@ try {
 
     # 導入済みの環境での再実行（署名の証明書を更新した場合の手順）は、導入し直さない
     $requests = Get-AppInstallerRequestCount
-    Invoke-InstallScriptOneLiner -Shell 'pwsh' -Uri $scriptUri
-    Invoke-InstallScriptFile -Shell $windowsPowerShell -Uri $scriptUri -Path (Join-Path $run $names.InstallScript)
+    Invoke-ReleaseScriptOneLiner -Shell 'pwsh' -Uri $scriptUri
+    Invoke-ReleaseScriptFile -Shell $windowsPowerShell -Uri $scriptUri -Path (Join-Path $run $names.InstallScript)
     if ((Get-AppInstallerRequestCount) -ne $requests) { throw '導入済みの環境で、install.ps1 が導入をやり直しました。' }
     if (@(Get-InstalledPackage).PackageFullName -cne $installedPackage) { throw 'install.ps1 の再実行で、導入済みのパッケージが変わりました。' }
     $observations.Add([ordered]@{ phase = 'install-script-rerun'; installSkipped = $true })
@@ -256,13 +268,28 @@ try {
     $observations.Add([ordered]@{ phase = 'launch'; winUiLaunched = $true; statusSchemaVersion = $status.schemaVersion; virtualized = $false })
 
     # 起動中の削除は、利用者がアプリを終了せずにアンインストールする場合にあたる。
-    Remove-AppxPackage -Package $installedPackage
-    # 削除できた後に同じ版が現れても、この試験が導入したものではないため、後始末で削除しない。
-    $installedPackage = $null
+    Invoke-ReleaseScriptOneLiner -Shell $windowsPowerShell -Uri $uninstallUri
     if (-not $process.WaitForExit(30000)) { throw 'パッケージの削除後も MSIX 版のプロセスが残っています。' }
     Wait-Until { @(Get-InstalledPackage).Count -eq 0 -and @(Get-PackageFolders).Count -eq 0 } 60 'パッケージとパッケージ別フォルダの削除'
+    # 削除できた後に同じ版が現れても、この試験が導入したものではないため、後始末で削除しない。
+    $installedPackage = $null
+    if (Test-CertificateTrusted $publicCertificate.Thumbprint) { throw 'uninstall.ps1 の後も、公開証明書の信頼登録が残っています。' }
     if (-not (Test-Path -LiteralPath (Join-Path $dataRoot 'settings.json'))) { throw 'パッケージの削除で設定が消えました。' }
-    $observations.Add([ordered]@{ phase = 'remove'; processEnded = $true; packageFolderRemoved = $true; dataPreserved = $true })
+    $observations.Add([ordered]@{ phase = 'uninstall'; processEnded = $true; packageFolderRemoved = $true; trustRemoved = $true; dataPreserved = $true })
+
+    # 導入も登録も無い状態での再実行は成功し、続けて install.ps1 で導入し直せる
+    Invoke-ReleaseScriptOneLiner -Shell 'pwsh' -Uri $uninstallUri
+    try { Invoke-ReleaseScriptOneLiner -Shell $windowsPowerShell -Uri $scriptUri }
+    finally {
+        $package = Get-InstalledPackage
+        if ($null -ne $package) { $installedPackage = $package.PackageFullName }
+    }
+    if ($null -eq $package -or "$($package.Status)" -ne 'Ok') { throw 'uninstall.ps1 の後に、install.ps1 で導入し直せません。' }
+    Invoke-ReleaseScriptFile -Shell $windowsPowerShell -Uri $uninstallUri -Path (Join-Path $run $names.UninstallScript)
+    Wait-Until { @(Get-InstalledPackage).Count -eq 0 -and @(Get-PackageFolders).Count -eq 0 } 60 '再導入したパッケージの削除'
+    $installedPackage = $null
+    if (Test-CertificateTrusted $publicCertificate.Thumbprint) { throw 'ダウンロードした uninstall.ps1 の後も、公開証明書の信頼登録が残っています。' }
+    $observations.Add([ordered]@{ phase = 'reinstall'; rerunSucceeded = $true; reinstalled = $true; removedAgain = $true })
 }
 catch {
     $failure = "$($_.Exception.Message)`n$($_.ScriptStackTrace)"
@@ -304,5 +331,5 @@ if ($null -ne $failure -or $cleanupErrors.Count -ne 0) {
     Write-Host (@($failure) + @($cleanupErrors) -join "`n")
     exit 1
 }
-Write-Host 'MSIX の署名、導入、起動、削除の検証に成功しました。'
+Write-Host 'MSIX の署名、導入、起動、削除、再導入の検証に成功しました。'
 exit 0

@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    配布する MSIX、公開証明書、.appinstaller、install.ps1 が、版とリポジトリの定義に一致することを確認する（#569、#601）。
+    配布する MSIX、公開証明書、.appinstaller、install.ps1、uninstall.ps1 が、版とリポジトリの定義に一致することを確認する（#569、#601、#608）。
 
 .DESCRIPTION
     署名者とタイムスタンプ、公開証明書の内容、パッケージの識別子と版、中の実行ファイルの
-    ProductVersion、.appinstaller と install.ps1 の内容を確認する。
+    ProductVersion、.appinstaller、install.ps1、uninstall.ps1 の内容を確認する。
 #>
 . (Join-Path $PSScriptRoot 'Get-ReleaseAssetNames.ps1')
 . (Join-Path $PSScriptRoot 'Get-AppInstallerContent.ps1')
-. (Join-Path $PSScriptRoot 'Get-InstallScriptContent.ps1')
+. (Join-Path $PSScriptRoot 'Get-ReleaseScriptContent.ps1')
 . (Join-Path $PSScriptRoot 'Assert-MsixSignature.ps1')
 
 function Assert-ReleaseMsix {
@@ -71,9 +71,14 @@ function Assert-ReleaseMsix {
         throw '.appinstaller の内容が、版と公開先に一致しません。'
     }
 
-    $expectedScript = Get-InstallScriptContent -Version $Version -ReleaseBaseUri $ReleaseBaseUri -CertificatePath $CertificatePath -ManifestPath $ManifestPath
-    $actualScript = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath (Join-Path $Directory $names.InstallScript)).ProviderPath)
-    if ([Convert]::ToBase64String($actualScript) -cne [Convert]::ToBase64String((Get-InstallScriptBytes -Content $expectedScript))) {
-        throw 'install.ps1 の内容が、公開証明書、版の定義、公開先に一致しません。'
+    $expectedScripts = [ordered]@{
+        $names.InstallScript   = Get-InstallScriptContent -Version $Version -ReleaseBaseUri $ReleaseBaseUri -CertificatePath $CertificatePath -ManifestPath $ManifestPath
+        $names.UninstallScript = Get-UninstallScriptContent -Version $Version -CertificatePath $CertificatePath -ManifestPath $ManifestPath
+    }
+    foreach ($name in $expectedScripts.Keys) {
+        $actualScript = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath (Join-Path $Directory $name)).ProviderPath)
+        if ([Convert]::ToBase64String($actualScript) -cne [Convert]::ToBase64String((Get-ReleaseScriptBytes -Content $expectedScripts[$name]))) {
+            throw "$name の内容が、公開証明書、版の定義、公開先に一致しません。"
+        }
     }
 }

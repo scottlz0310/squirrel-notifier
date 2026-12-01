@@ -23,7 +23,7 @@ Describe 'draft の添付と再取得' {
             if ($Arguments[1] -eq 'view') { $global:DraftAssetsTestRelease | ConvertTo-Json }
         }
         New-Item -ItemType Directory -Path $script:Directory | Out-Null
-        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer', 'install.ps1')) {
+        $lines = foreach ($name in @('SquirrelNotifier-Setup-1.2.3-x64.msi', 'SquirrelNotifier-1.2.3-x64.msix', 'SquirrelNotifier.appinstaller', 'SquirrelNotifier-signing.cer', 'install.ps1', 'uninstall.ps1')) {
             Set-Content (Join-Path $script:Directory $name) "$name fixture"
             "$((Get-FileHash -LiteralPath (Join-Path $script:Directory $name)).Hash)  $name"
         }

@@ -48,7 +48,7 @@ secret を使う。作成と鍵の更新は [MSIX パッケージ](msix.md#署�
    testedCommit が含まれないため、記録した SHA を origin から明示 fetch して比較する。
    取得できなければ公開を停止する。準備ブランチはマージ後に削除してよい。
 4. 3 の確認がそろったら、Environment `msix-signing` の署名ジョブが `Complete-ReleasePackage.ps1` で
-   MSIX に署名し、`.appinstaller`、公開証明書、`install.ps1`、checksum をそろえる。署名の鍵がコミットされた
+   MSIX に署名し、`.appinstaller`、公開証明書、`install.ps1`、`uninstall.ps1`、checksum をそろえる。署名の鍵がコミットされた
    公開証明書と一致しなければ停止する（[MSIX パッケージ](msix.md#公開と配信)）。
 5. `extract-release-notes.ps1` が CHANGELOG と RELEASE_TEMPLATE を合成する。テンプレートの
    `<!-- after: x.y.z -->` から `<!-- /after -->` までは、x.y.z より後の版だけに載せる（過去の版の本文を
@@ -56,7 +56,7 @@ secret を使う。作成と鍵の更新は [MSIX パッケージ](msix.md#署�
    固定 SHA の draft であることを確認し、配布物と日本語ノートを添付する。
 6. draft から配布物をダウンロードし、ノート一致、配布物の SHA256、
    MSI の ProductVersion と同一版の MajorUpgrade、更新時だけ Costing 前に適用するファイル選択規則とタスク保持条件、MSI の中の EXE の `X.Y.Z+<対象 SHA>`（`msiexec /a` で展開して読む）を検証する。
-   MSIX は、署名者とタイムスタンプ、識別子と版、中の EXE の `X.Y.Z+<対象 SHA>`、公開証明書、`.appinstaller` と `install.ps1` の内容を検証する。
+   MSIX は、署名者とタイムスタンプ、識別子と版、中の EXE の `X.Y.Z+<対象 SHA>`、公開証明書、`.appinstaller`、`install.ps1`、`uninstall.ps1` の内容を検証する。
 7. 検証成功を `needs` で受けた reusable finalize だけが公開する。
 
 タグは GITHUB_TOKEN で作成するため、タグ push から別 workflow が起動することに依存しない。
