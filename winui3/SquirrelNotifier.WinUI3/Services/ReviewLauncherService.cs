@@ -201,6 +201,7 @@ internal sealed class ReviewLauncherService : IReviewLauncherService
     private async Task RunSessionAsync(AgentExecutionSession session, ReviewEvent reviewEvent, LauncherRole role, CancellationTokenSource cts, CancellationToken cancellationToken)
     {
         await Task.Yield();
+        (AgentExecutionOutcome Outcome, LauncherResult Result) completion;
         try
         {
             LauncherLaunchPlan plan = await CreateLaunchPlanAsync(reviewEvent, role, cts.Token).ConfigureAwait(false);
@@ -258,7 +259,7 @@ internal sealed class ReviewLauncherService : IReviewLauncherService
                         await NotifyRecoveryFailureAsync(session, reviewEvent, role, head!, attempt.Result, cts.Token).ConfigureAwait(false);
                     }
 
-                    session.Complete(attempt.Outcome, attempt.Result);
+                    completion = (attempt.Outcome, attempt.Result);
                     break;
                 }
 
@@ -280,24 +281,24 @@ internal sealed class ReviewLauncherService : IReviewLauncherService
         }
         catch (OperationCanceledException)
         {
-            session.Complete(AgentExecutionOutcome.Cancelled, new LauncherResult { Success = false, ErrorMessage = "Process cancelled by user." });
+            completion = (AgentExecutionOutcome.Cancelled, new LauncherResult { Success = false, ErrorMessage = "Process cancelled by user." });
         }
         catch (Exception ex)
         {
-            session.Complete(AgentExecutionOutcome.Failed, new LauncherResult { Success = false, ErrorMessage = ex.Message });
+            completion = (AgentExecutionOutcome.Failed, new LauncherResult { Success = false, ErrorMessage = ex.Message });
         }
-        finally
-        {
-            lock (_lock)
-            {
-                _activeCts?.Dispose();
-                _activeCts = null;
-                _activeReviewerEvent = null;
-                _isRunning = false;
-            }
 
-            RunCompleted?.Invoke(this, EventArgs.Empty);
+        // 完了を受け取った側が直後に次を起動できるように、実行中の状態を戻してから完了を通知する
+        lock (_lock)
+        {
+            _activeCts?.Dispose();
+            _activeCts = null;
+            _activeReviewerEvent = null;
+            _isRunning = false;
         }
+
+        session.Complete(completion.Outcome, completion.Result);
+        RunCompleted?.Invoke(this, EventArgs.Empty);
     }
 
     private async Task NotifyRecoveryFailureAsync(AgentExecutionSession session, ReviewEvent reviewEvent, LauncherRole role, string head, LauncherResult originalResult, CancellationToken cancellationToken)
