@@ -101,6 +101,7 @@ internal sealed partial class MainWindow : Window
         ReviewEventCleanupCoordinator reviewEventCleanupCoordinator,
         ReviewCycleCoordinator reviewCycleCoordinator,
         ReviewerWorkspaceCleanupService workspaceCleanupService,
+        ExitDiagnostics exitDiagnostics,
         bool showWindow = true)
     {
         InitializeComponent();
@@ -312,7 +313,21 @@ internal sealed partial class MainWindow : Window
         // 登録済みのため後から登録するこちらが後に走る（#229）
         TrayIcon.Loaded += OnTrayIconLoaded;
 
-        _windowLifecycleCoordinator = new(UnsubscribeEventHandlers, DisposeOwnedResources, Close, _windowIconService.ReleaseIcons);
+        _windowLifecycleCoordinator = new(
+            exitDiagnostics,
+            UnsubscribeEventHandlers,
+            [
+                ("コピー完了の表示", () => _copyFeedbackCoordinator.Dispose()),
+                ("Auto-Pause の再開の予約", () => _autoPauseResumeScheduler.Dispose()),
+                ("CI の確定待ち", () => _ciSettleGate.Dispose()),
+                ("アプリの更新", () => _appUpdate.Dispose()),
+
+                // 監視をやめてから、監視しているウィンドウを破棄する
+                ("終了の通知の監視", () => _sessionEndSubscription.Dispose()),
+                ("トレイアイコン", () => _trayIconService.Dispose()),
+            ],
+            Close,
+            _windowIconService.ReleaseIcons);
         _trayCommandCoordinator = new TrayCommandCoordinator(
             ShowWindowFromTray,
             _service.Start,
@@ -455,18 +470,6 @@ internal sealed partial class MainWindow : Window
         _autoPauseGate.StateChanged -= OnAutoPauseStateChanged;
         TrayIcon.Loaded -= OnTrayIconLoaded;
         ((FrameworkElement)Content).Loaded -= OnContentLoaded;
-    }
-
-    private void DisposeOwnedResources()
-    {
-        _copyFeedbackCoordinator.Dispose();
-        _autoPauseResumeScheduler.Dispose();
-        _ciSettleGate.Dispose();
-        _appUpdate.Dispose();
-
-        // 監視をやめてから、監視しているウィンドウを破棄する
-        _sessionEndSubscription.Dispose();
-        _trayIconService.Dispose();
     }
 
     private void OnStatusTextChanged(object? sender, string message)

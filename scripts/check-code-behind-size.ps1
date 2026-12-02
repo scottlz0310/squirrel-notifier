@@ -38,7 +38,7 @@ $limits = [ordered]@{
     # #569 の適用中の通知と表示、処理中イベントの引き継ぎの配線を反映。文言と判断は Helpers / Services 側に配置している。
     # #588 の Auto-Pause の確認ダイアログ本文の組み立てを Helpers へ移し、行数が減った。
     # #607 の終了の通知の購読・監視対象・破棄の配線を反映。受け取りと判定は Services 側に配置している。
-    "winui3/SquirrelNotifier.WinUI3/MainWindow.xaml.cs"              = 1558
+    "winui3/SquirrelNotifier.WinUI3/MainWindow.xaml.cs"              = 1561
     # #305 の resume 失敗メッセージを既存 InfoBar に表示する配線を反映。
     # #476・#477 の UI 配線と #478 の起動設定テキスト・tooltipの4行の配線を反映。
     # #588 の Auto-Pause InfoBar の対象選択と文言の組み立てを Helpers へ移し、行数が減った。
@@ -47,7 +47,7 @@ $limits = [ordered]@{
     # #257 の ReviewCycleStore / Coordinator の composition root 配線を反映。
     # #427 の statusline サマリ書き出しの生成・起動時書き出し・終了時削除の配線を反映。
     # #462 の review-status 書き出し（公開契約）の生成・起動時書き出し・終了時削除・購読状態の変化の配線を反映。判断・状態・I/O は Services / Helpers 側に配置している。
-    "winui3/SquirrelNotifier.WinUI3/App.xaml.cs"                     = 143
+    "winui3/SquirrelNotifier.WinUI3/App.xaml.cs"                     = 149
     # #340 の保留理由を通知の概要文へ渡す引数を反映。
     "winui3/SquirrelNotifier.WinUI3/ReviewNotificationPopup.xaml.cs" = 83
 }
