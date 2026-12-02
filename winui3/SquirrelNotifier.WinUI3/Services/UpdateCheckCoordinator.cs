@@ -146,9 +146,10 @@ internal sealed class UpdateCheckCoordinator(
     private static async Task ShowWaitingAsync(
         IUpdateApplier waiting, Func<UpdateDialogPresentation, Task<UpdateDialogAction>> showDialogAsync)
     {
+        UpdateWaitStatus status = waiting.GetWaitStatus();
         UpdateDialogAction action = await showDialogAsync(new UpdateDialogPresentation(
-            "更新の適用を待っています",
-            "実行中のレビューがなくなったら、更新して再起動します。それまで新しいレビューは開始しません。",
+            UpdateWaitingText.Title,
+            UpdateWaitingText.Format(status.IsReviewActive, status.UptimeRemaining, UpdateApplyCoordinator.MinimumUptime),
             "適用を取りやめる",
             IsWaitingNotice: true));
         if (action != UpdateDialogAction.Accept)

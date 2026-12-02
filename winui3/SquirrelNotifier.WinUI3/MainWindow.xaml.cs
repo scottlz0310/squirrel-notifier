@@ -190,7 +190,8 @@ internal sealed partial class MainWindow : Window
             {
                 AppVersionText.Text = UpdateApplyingText.FormatHeader(_appUpdate!.CurrentVersionText, isApplying);
                 _trayAppearance!.ApplyUpdateInProgress(isApplying);
-            }));
+            },
+            notice => _trayIconService!.ShowNotification(notice.Title, notice.Message)));
         AppVersionText.Text = _appUpdate.CurrentVersionText;
         _agentExecutionWindowCoordinator = new AgentExecutionWindowCoordinator(
             launch => new AgentExecutionWindowAdapter(
@@ -406,6 +407,7 @@ internal sealed partial class MainWindow : Window
         TrayIcon.Loaded -= OnTrayIconLoaded;
         AttachTrayPopup();
         _trayIconService.MarkReady();
+        _appUpdate.NotifyIfUpdated(Environment.GetCommandLineArgs());
 
         // 更新の再起動の前に保留していたレビューは受信し直されないため、通知を出せる状態になってから処理する（#569）
         foreach (Models.ReviewEvent carried in _appUpdate.TakeCarriedReviews())

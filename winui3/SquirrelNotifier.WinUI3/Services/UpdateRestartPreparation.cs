@@ -2,6 +2,7 @@
 // Copyright (c) PlaceholderCompany. All rights reserved.
 // </copyright>
 
+using SquirrelNotifier.WinUI3.Helpers;
 using SquirrelNotifier.WinUI3.Models;
 
 namespace SquirrelNotifier.WinUI3.Services;
@@ -10,7 +11,8 @@ namespace SquirrelNotifier.WinUI3.Services;
 /// 更新の適用の前に、受信を止めて保留中のレビューを保存する（#569）.
 /// </summary>
 /// <param name="host">アプリの他の部分への操作.</param>
-internal sealed class UpdateRestartPreparation(AppUpdateHost host) : IUpdateRestartPreparation
+/// <param name="currentVersionText">実行中の版。再起動した新版が、更新後の起動だと分かるように引数へ渡す.</param>
+internal sealed class UpdateRestartPreparation(AppUpdateHost host, string currentVersionText) : IUpdateRestartPreparation
 {
     private bool _wasSubscribing;
 
@@ -25,7 +27,7 @@ internal sealed class UpdateRestartPreparation(AppUpdateHost host) : IUpdateRest
         // PR の状態確認などの処理中のイベントは、まだ保留に入っていないため、合わせて引き継ぐ
         IReadOnlyList<ReviewEvent> pending = host.PendingReviews.Snapshot();
         host.CarryOver.Save([.. pending, .. host.GetProcessingReviews().Where(reviewEvent => !pending.Contains(reviewEvent))]);
-        return wasWindowVisible ? string.Empty : "--tray";
+        return UpdateRestartArguments.Build(wasWindowVisible, currentVersionText);
     }
 
     public Task RecoverAsync()

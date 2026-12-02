@@ -100,6 +100,22 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _time.IsTimerDisposed.Should().BeTrue();
     }
 
+    // 起動からの待機は 65 秒。待つ理由と、待機の残り時間を、いまの状態から求める
+    [Theory]
+    [InlineData(false, 10, 55)]
+    [InlineData(true, 20, 45)]
+    [InlineData(true, 65, 0)]
+    [InlineData(false, 600, 0)]
+    public void GetWaitStatus_ShouldReportWhyApplyWaits(bool isReviewActive, int uptimeSeconds, int expectedRemainingSeconds)
+    {
+        _isReviewActive = isReviewActive;
+        _uptime = TimeSpan.FromSeconds(uptimeSeconds);
+        UpdateApplyCoordinator coordinator = Create();
+
+        coordinator.GetWaitStatus().Should().Be(
+            new UpdateWaitStatus(isReviewActive, TimeSpan.FromSeconds(expectedRemainingSeconds)));
+    }
+
     [Fact]
     public async Task Cancel_ShouldReleaseHeldReviews()
     {

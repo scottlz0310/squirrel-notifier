@@ -25,7 +25,8 @@ internal sealed record AppUpdateHost(
     Action<string?> ShowAvailableVersion,
     Func<IReadOnlyList<ReviewEvent>> GetProcessingReviews,
     Action NotifyApplying,
-    Action<bool> ShowApplying);
+    Action<bool> ShowApplying,
+    Action<UpdateNotice> NotifyUpdated);
 
 /// <summary>
 /// 配布方式に合う更新の確認と適用を組み立てて保持する（#569）。
@@ -38,6 +39,7 @@ internal sealed class AppUpdate : IDisposable
     private readonly UpdateApplyCoordinator? _apply;
     private readonly HttpClient? _appInstallerClient;
     private readonly Action<UpdateNotice> _notifyUpdate;
+    private readonly Action<UpdateNotice> _notifyUpdated;
     private readonly UpdateCheckSchedule _schedule;
 
     public AppUpdate(
@@ -55,6 +57,7 @@ internal sealed class AppUpdate : IDisposable
         _loggingService = loggingService;
         _carryOver = host.CarryOver;
         _notifyUpdate = host.NotifyUpdate;
+        _notifyUpdated = host.NotifyUpdated;
         _schedule = new UpdateCheckSchedule(host.RequestBackgroundCheck, clock);
 
         // パッケージ版はパッケージの版、それ以外は実行ファイルの版。表示と更新の判定で同じ版を使う
@@ -84,7 +87,7 @@ internal sealed class AppUpdate : IDisposable
             accessor,
             host.IsReviewActive,
             getProcessUptime ?? GetCurrentProcessUptime,
-            new UpdateRestartPreparation(host),
+            new UpdateRestartPreparation(host, CurrentVersionText),
             loggingService,
             host.ReportFailure,
             host.RequestReevaluation,
@@ -115,6 +118,27 @@ internal sealed class AppUpdate : IDisposable
     /// <summary>定期確認を行う。<see cref="AppUpdateHost.RequestBackgroundCheck"/> の依頼を受けて UI スレッドで呼ぶ.</summary>
     /// <returns>確認の完了を表す Task.</returns>
     public Task CheckInBackgroundAsync() => Check.CheckInBackgroundAsync(_notifyUpdate);
+
+    /// <summary>更新の適用で再起動した場合に、更新が終わったことを通知する。起動ごとに 1 回、通知を出せる状態になってから呼ぶ.</summary>
+    /// <param name="commandLineArgs">プロセスのコマンドライン引数.</param>
+    public void NotifyIfUpdated(IReadOnlyCollection<string> commandLineArgs)
+    {
+        string? updatedFrom = UpdateRestartArguments.GetUpdatedFrom(commandLineArgs);
+        if (updatedFrom is null)
+        {
+            return;
+        }
+
+        string? message = UpdateCompletedText.FormatMessage(updatedFrom, CurrentVersionText);
+        if (message is null)
+        {
+            _ = _loggingService.WriteAsync($"[Update] 更新後の再起動として起動しましたが、版が変わっていません（{CurrentVersionText}）。更新は適用されていません。");
+            return;
+        }
+
+        _ = _loggingService.WriteAsync($"[Update] 更新後の再起動として起動しました（{updatedFrom} → {CurrentVersionText}）。");
+        _notifyUpdated(new UpdateNotice(UpdateCompletedText.NotificationTitle, message));
+    }
 
     /// <summary>更新の再起動の前に保留していたレビューイベントを取り出す.</summary>
     /// <returns>保留した順のイベント。読めない場合は記録して空.</returns>
