@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `uninstall.ps1` を保存して実行する手順を、`docs/msix.md` とリリースノートに加えた。ダウンロードしたスクリプトは署名がなく、`.\uninstall.ps1` のように直接実行すると、実行ポリシーで拒否されることがある。`-ExecutionPolicy Bypass -File` か、ファイルのプロパティの「許可する」（`Unblock-File`）で実行する。取得に失敗したときに、以前の同名のファイルを実行しないよう、専用の一時フォルダー（`%TEMP%\squirrel-notifier-scripts`）を作り直して保存し、取得、確認、実行、後片付けの手順に分けた。フォルダーは、後片付けで削除し、途中で止めても、増えない。有効な実行ポリシーの値と、設定元（グループポリシーか）ごとの対処を表にし、どちらの方法も使えない場合は、手動の手順を案内する。導入の手順にも、同じ変更を加えた（[#622](https://github.com/scottlz0310/squirrel-notifier/issues/622)）。
+- `uninstall.ps1` を保存して実行する手順を、`docs/msix.md` とリリースノートに加えた。ダウンロードしたスクリプトは署名がなく、`.\uninstall.ps1` のように直接実行すると、実行ポリシーで拒否されることがある。`-ExecutionPolicy Bypass -File` か、ファイルのプロパティの「許可する」（`Unblock-File`）で実行する。取得に失敗したときに、以前の同名のファイルを実行しないよう、専用の一時フォルダー（`%TEMP%\squirrel-notifier-scripts`）の下に、実行ごとの新しいフォルダーを作って保存し、取得、確認、実行、後片付けの手順に分けた。後片付けは、その回のフォルダーだけを削除し、途中で止めた回の残りは、1 日以上たってから、次の取得が削除する。有効な実行ポリシーの値と、設定元（グループポリシーか）ごとの対処を表にし、どちらの方法も使えない場合は、手動の手順を案内する。導入の手順にも、同じ変更を加えた（[#622](https://github.com/scottlz0310/squirrel-notifier/issues/622)）。
 
 ## [0.29.0] - 2026-12-01
 

@@ -33,13 +33,13 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
 
-1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）だけを、削除して作り直してから保存します。毎回空のフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのフォルダーとファイルには触れません。
+1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）の下に、実行ごとの新しいフォルダーを作って保存します。取得に失敗しても、以前のファイルは残らず、ほかの PowerShell で実行中の手順にも影響しません。削除するのは、1 日以上前の、このフォルダーの下の古いフォルダー（途中で止めた回の残り）だけです。
 
    ```powershell
-   $folder = Join-Path $env:TEMP 'squirrel-notifier-scripts'
-   Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
-   New-Item -ItemType Directory -Path $folder | Out-Null
-   $path = Join-Path $folder 'install.ps1'
+   $root = Join-Path $env:TEMP 'squirrel-notifier-scripts'
+   Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1) | Remove-Item -Recurse -Force
+   $folder = New-Item -ItemType Directory -Path (Join-Path $root ([guid]::NewGuid().ToString('N')))
+   $path = Join-Path $folder.FullName 'install.ps1'
    iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1 -OutFile $path
    ```
 
@@ -56,13 +56,13 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
    powershell -ExecutionPolicy Bypass -File $path
    ```
 
-4. 後片付けとして、保存したフォルダーを削除します。
+4. 後片付けとして、この回に作ったフォルダーだけを削除します。
 
    ```powershell
-   Remove-Item -LiteralPath $folder -Recurse -Force
+   Remove-Item -LiteralPath $folder.FullName -Recurse -Force
    ```
 
-   途中で止めた場合は、削除しなくても、次の手順 1 が同じフォルダーを作り直すため、フォルダーは増えません。
+   途中で止めた場合の残りは、1 日以上たってから、次の手順 1 が削除するため、増え続けません。親のフォルダー（`squirrel-notifier-scripts`）は、空のまま残ります。
 
 #### 実行ポリシーで拒否される場合
 
@@ -110,13 +110,13 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
 
-1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）だけを、削除して作り直してから保存します。毎回空のフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのフォルダーとファイルには触れません。
+1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）の下に、実行ごとの新しいフォルダーを作って保存します。取得に失敗しても、以前のファイルは残らず、ほかの PowerShell で実行中の手順にも影響しません。削除するのは、1 日以上前の、このフォルダーの下の古いフォルダー（途中で止めた回の残り）だけです。
 
    ```powershell
-   $folder = Join-Path $env:TEMP 'squirrel-notifier-scripts'
-   Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
-   New-Item -ItemType Directory -Path $folder | Out-Null
-   $path = Join-Path $folder 'uninstall.ps1'
+   $root = Join-Path $env:TEMP 'squirrel-notifier-scripts'
+   Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1) | Remove-Item -Recurse -Force
+   $folder = New-Item -ItemType Directory -Path (Join-Path $root ([guid]::NewGuid().ToString('N')))
+   $path = Join-Path $folder.FullName 'uninstall.ps1'
    iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1 -OutFile $path
    ```
 
@@ -133,13 +133,13 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
    powershell -ExecutionPolicy Bypass -File $path
    ```
 
-4. 後片付けとして、保存したフォルダーを削除します。
+4. 後片付けとして、この回に作ったフォルダーだけを削除します。
 
    ```powershell
-   Remove-Item -LiteralPath $folder -Recurse -Force
+   Remove-Item -LiteralPath $folder.FullName -Recurse -Force
    ```
 
-   途中で止めた場合は、削除しなくても、次の手順 1 が同じフォルダーを作り直すため、フォルダーは増えません。
+   途中で止めた場合の残りは、1 日以上たってから、次の手順 1 が削除するため、増え続けません。親のフォルダー（`squirrel-notifier-scripts`）は、空のまま残ります。
 
 拒否された場合の対処は、導入の[実行ポリシーで拒否される場合](#実行ポリシーで拒否される場合)の表と同じです。どちらの方法も使えない場合は、[手動でアンインストールする](#手動でアンインストールする)手順を使います。
 
