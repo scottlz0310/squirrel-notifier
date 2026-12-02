@@ -44,6 +44,8 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1).Content).TrimStart([char]0xFEFF))
 ```
 
+実行する前に内容を確認する場合は、[アンインストールの手順](https://github.com/scottlz0310/squirrel-notifier/blob/main/docs/msix.md#内容を確認してからアンインストールする)を参照してください。
+
 <!-- /after -->
 <!-- after: 0.26.1 -->
 

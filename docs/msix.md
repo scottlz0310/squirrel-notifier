@@ -31,11 +31,52 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 ### 内容を確認してから実行する
 
-```powershell
-iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1 -OutFile "$HOME\Downloads\install.ps1"
-notepad "$HOME\Downloads\install.ps1"
-powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"
-```
+同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
+
+1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）の下に、実行ごとの新しいフォルダーを作って保存します。取得に失敗しても、以前のファイルは残らず、ほかの PowerShell で実行中の手順にも影響しません。削除するのは、1 日以上前の、このフォルダーの下の古いフォルダー（途中で止めた回の残り）だけです。
+
+   ```powershell
+   $root = Join-Path $env:TEMP 'squirrel-notifier-scripts'
+   Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1) | Remove-Item -Recurse -Force
+   $folder = New-Item -ItemType Directory -Path (Join-Path $root ([guid]::NewGuid().ToString('N')))
+   $path = Join-Path $folder.FullName 'install.ps1'
+   iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1 -OutFile $path
+   ```
+
+2. 今回取得したファイルがあることを確かめて、内容を確認します。
+
+   ```powershell
+   Get-Item -LiteralPath $path
+   notepad $path
+   ```
+
+3. 実行します。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File $path
+   ```
+
+4. 後片付けとして、この回に作ったフォルダーだけを削除します。
+
+   ```powershell
+   Remove-Item -LiteralPath $folder.FullName -Recurse -Force
+   ```
+
+   途中で止めた場合の残りは、1 日以上たってから、次の手順 1 が削除するため、増え続けません。親のフォルダー（`squirrel-notifier-scripts`）は、空のまま残ります。
+
+#### 実行ポリシーで拒否される場合
+
+ダウンロードしたスクリプトには署名がないため、`.\install.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されることがあります。対処は、**有効なポリシーの値**と、**それを設定したのがグループポリシーか**で決まります。
+
+`Get-ExecutionPolicy -List` で、上から `Undefined` ではない最初の行が、有効なポリシーです（`MachinePolicy`、`UserPolicy`、`Process`、`CurrentUser`、`LocalMachine` の順。Microsoft の[実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)による）。その行が `MachinePolicy` か `UserPolicy` の場合は、グループポリシーの設定です。
+
+| 有効なポリシーの値 | 「許可する」（`Unblock-File`） | 手順 3 の `-ExecutionPolicy Bypass` |
+|---|---|---|
+| `RemoteSigned`（Windows の既定） | 使えます。拒否の原因が、ダウンロード元のマークの場合です。グループポリシーの設定でも使えます（組織の運用ルールに従います） | 設定元がグループポリシーではない（`Process`、`CurrentUser`、`LocalMachine`）場合に使えます。グループポリシーの設定は、この指定より優先されるため、使えません |
+| `AllSigned` | 使えません（ダウンロード元のマークを外しても、署名が必要です） | `RemoteSigned` と同じです |
+| `Restricted` | 使えません（スクリプトを実行できません） | `RemoteSigned` と同じです |
+
+どちらの方法も使えない場合（たとえば、グループポリシーで `AllSigned` が設定されている場合）は、組織の管理者の判断に従い、[手動で導入する](#手動で導入する)手順を使います。内容の確認と署名の検査を省くため、ファイルを経由しない 1 行の実行（`iex`）へ切り替えることは勧めません。
 
 ### 手動で導入する
 
@@ -64,6 +105,43 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 ほかの利用者がアンインストールした後に同じ 1 行を実行すると、残した登録を解除します。
 
 署名の証明書を[更新](#更新)した後は、最新の `uninstall.ps1` が解除するのは新しい証明書だけです。古い証明書は手動で削除します。
+
+### 内容を確認してからアンインストールする
+
+同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
+
+1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）の下に、実行ごとの新しいフォルダーを作って保存します。取得に失敗しても、以前のファイルは残らず、ほかの PowerShell で実行中の手順にも影響しません。削除するのは、1 日以上前の、このフォルダーの下の古いフォルダー（途中で止めた回の残り）だけです。
+
+   ```powershell
+   $root = Join-Path $env:TEMP 'squirrel-notifier-scripts'
+   Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt (Get-Date).AddDays(-1) | Remove-Item -Recurse -Force
+   $folder = New-Item -ItemType Directory -Path (Join-Path $root ([guid]::NewGuid().ToString('N')))
+   $path = Join-Path $folder.FullName 'uninstall.ps1'
+   iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1 -OutFile $path
+   ```
+
+2. 今回取得したファイルがあることを確かめて、内容を確認します。
+
+   ```powershell
+   Get-Item -LiteralPath $path
+   notepad $path
+   ```
+
+3. 実行します。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File $path
+   ```
+
+4. 後片付けとして、この回に作ったフォルダーだけを削除します。
+
+   ```powershell
+   Remove-Item -LiteralPath $folder.FullName -Recurse -Force
+   ```
+
+   途中で止めた場合の残りは、1 日以上たってから、次の手順 1 が削除するため、増え続けません。親のフォルダー（`squirrel-notifier-scripts`）は、空のまま残ります。
+
+拒否された場合の対処は、導入の[実行ポリシーで拒否される場合](#実行ポリシーで拒否される場合)の表と同じです。どちらの方法も使えない場合は、[手動でアンインストールする](#手動でアンインストールする)手順を使います。
 
 ### 手動でアンインストールする
 
