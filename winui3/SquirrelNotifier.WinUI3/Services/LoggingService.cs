@@ -15,6 +15,9 @@ internal sealed class LoggingService
     private readonly string _logFilePath;
     private readonly long _maxBytes;
 
+    // 待たずに連続して呼ばれると、追記が重なって共有違反で行が失われる。ローテーションと追記を 1 つずつ行う
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+
     public event EventHandler<string>? LogAppended;
 
     public LoggingService()
@@ -45,16 +48,25 @@ internal sealed class LoggingService
     public async Task WriteAsync(string message)
     {
         string line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {message}";
-        await RotateIfNeededAsync().ConfigureAwait(false);
+        await _writeLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            await File.AppendAllTextAsync(_logFilePath, line + Environment.NewLine).ConfigureAwait(false);
+            await RotateIfNeededAsync().ConfigureAwait(false);
+            try
+            {
+                await File.AppendAllTextAsync(_logFilePath, line + Environment.NewLine).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to write log: {ex.Message}");
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            Debug.WriteLine($"Failed to write log: {ex.Message}");
+            _writeLock.Release();
         }
 
+        // 購読者が WriteAsync を呼んでも詰まらないように、ロックの外で通知する
         LogAppended?.Invoke(this, line);
     }
 

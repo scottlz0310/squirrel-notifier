@@ -21,7 +21,7 @@ public sealed class AppUpdateTests : IDisposable
     private readonly List<UpdateNotice> _updatedNotices = [];
     private readonly List<string?> _availableVersions = [];
     private readonly List<ReviewEvent> _processing = [];
-    private readonly List<bool> _applying = [];
+    private readonly List<UpdateApplyStage> _applying = [];
     private int _applyingNotices;
     private bool _isWindowVisible;
 
@@ -54,7 +54,7 @@ public sealed class AppUpdateTests : IDisposable
         _processing.Add(new ReviewEvent { EventId = "checking", Repository = "owner/repo", PrNumber = 2 });
         var processExit = new TaskCompletionSource();
         Mock<IPackageUpdateAccessor> accessor = CreateAccessor();
-        accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>())).Returns(() =>
+        accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<Action<int>>())).Returns(() =>
         {
             _operations.Add("apply");
             return processExit.Task;
@@ -72,10 +72,10 @@ public sealed class AppUpdateTests : IDisposable
         update.IsApplyPending.Should().BeTrue();
         _dialogs.Should().ContainSingle().Which.PrimaryButtonText.Should().Be("更新して再起動");
         _operations.Should().Equal("suspend", "apply");
-        accessor.Verify(a => a.ApplyAsync(It.IsAny<Uri>(), restartArguments), Times.Once);
+        accessor.Verify(a => a.ApplyAsync(It.IsAny<Uri>(), restartArguments, It.IsAny<Action<int>>()), Times.Once);
         update.TakeCarriedReviews().Select(reviewEvent => reviewEvent.EventId).Should().Equal("held", "checking");
         _applyingNotices.Should().Be(1);
-        _applying.Should().Equal(true);
+        _applying.Should().Equal(UpdateApplyStage.Downloading);
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public sealed class AppUpdateTests : IDisposable
         _subscriptionState = Enum.Parse<SubscriptionState>(state);
         _queue.AddOrReplace(new ReviewEvent { EventId = "held", Repository = "owner/repo", PrNumber = 1 });
         Mock<IPackageUpdateAccessor> accessor = CreateAccessor();
-        accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>()))
+        accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<Action<int>>()))
             .ThrowsAsync(new InvalidOperationException("登録に失敗"));
         using AppUpdate update = Create(accessor.Object, "<AppInstaller><MainPackage Version=\"2.0.0.0\" /></AppInstaller>");
 
@@ -109,7 +109,7 @@ public sealed class AppUpdateTests : IDisposable
         _queue.AddOrReplace(new ReviewEvent { EventId = "held", Repository = "owner/repo", PrNumber = 1 });
         FileStream? lockedFile = null;
         Mock<IPackageUpdateAccessor> accessor = CreateAccessor();
-        accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>())).Returns(() =>
+        accessor.Setup(a => a.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<Action<int>>())).Returns(() =>
         {
             // 削除を許さない共有モードで開いたままにして、復旧時の削除を失敗させる
             lockedFile = new FileStream(Path.Combine(_directory, "update-carryover.json"), FileMode.Open, FileAccess.Read, FileShare.Read);

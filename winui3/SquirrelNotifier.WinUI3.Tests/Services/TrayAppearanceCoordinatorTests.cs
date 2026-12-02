@@ -3,6 +3,7 @@
 // </copyright>
 
 using FluentAssertions;
+using SquirrelNotifier.WinUI3.Models;
 using SquirrelNotifier.WinUI3.Services;
 
 namespace SquirrelNotifier.WinUI3.Tests.Services;
@@ -50,23 +51,25 @@ public sealed class TrayAppearanceCoordinatorTests
         _tooltips[^1].Should().Be("Squirrel Notifier - 更新があります（0.26.4） - Error: x");
     }
 
-    [Fact]
-    public void ApplyUpdateInProgress_ShouldShowStatusInsteadOfAvailabilityAndRestoreIt()
+    [Theory]
+    [InlineData("Downloading", "更新をダウンロード中")]
+    [InlineData("Registering", "更新を登録中")]
+    public void ApplyUpdateInProgress_ShouldShowStatusInsteadOfAvailabilityAndRestoreIt(string stage, string status)
     {
         TrayAppearanceCoordinator coordinator = Create();
         coordinator.ApplySubscription("squirrel-notifier.ico", "Squirrel Notifier");
         coordinator.ApplyAvailableVersion("0.27.1");
 
-        coordinator.ApplyUpdateInProgress(true);
+        coordinator.ApplyUpdateInProgress(Enum.Parse<UpdateApplyStage>(stage));
 
         _icons[^1].Should().Be("squirrel-notifier-update.ico");
-        _tooltips[^1].Should().Be("Squirrel Notifier - 更新を適用中");
+        _tooltips[^1].Should().Be($"Squirrel Notifier - {status}");
 
         // 適用中に購読状態が変わっても、適用中の表示を保つ
         coordinator.ApplySubscription("squirrel-notifier-error.ico", "Squirrel Notifier - Error: x");
-        _tooltips[^1].Should().Be("Squirrel Notifier - 更新を適用中 - Error: x");
+        _tooltips[^1].Should().Be($"Squirrel Notifier - {status} - Error: x");
 
-        coordinator.ApplyUpdateInProgress(false);
+        coordinator.ApplyUpdateInProgress(UpdateApplyStage.Idle);
 
         _tooltips[^1].Should().Be("Squirrel Notifier - 更新があります（0.27.1） - Error: x");
     }

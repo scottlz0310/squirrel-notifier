@@ -186,10 +186,10 @@ internal sealed partial class MainWindow : Window
             version => _trayAppearance!.ApplyAvailableVersion(version),
             () => _reviewEventProcessingCoordinator!.ProcessingSnapshot(),
             () => _trayIconService!.ShowNotification(UpdateApplyingText.NotificationTitle, UpdateApplyingText.NotificationMessage),
-            isApplying =>
+            stage =>
             {
-                AppVersionText.Text = UpdateApplyingText.FormatHeader(_appUpdate!.CurrentVersionText, isApplying);
-                _trayAppearance!.ApplyUpdateInProgress(isApplying);
+                AppVersionText.Text = UpdateApplyingText.FormatHeader(_appUpdate!.CurrentVersionText, stage);
+                _trayAppearance!.ApplyUpdateInProgress(stage);
             },
             notice => _trayIconService!.ShowNotification(notice.Title, notice.Message)));
         AppVersionText.Text = _appUpdate.CurrentVersionText;

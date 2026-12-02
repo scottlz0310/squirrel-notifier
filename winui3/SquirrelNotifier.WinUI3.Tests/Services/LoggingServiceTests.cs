@@ -43,6 +43,29 @@ public class LoggingServiceTests : IDisposable
         appended!.Should().Contain("テストメッセージ");
     }
 
+    // 待たずに連続して呼ばれても、追記が競合して行を落とさない（終了処理の段階や更新の進捗は、続けて記録される）
+    [Fact]
+    public async Task WriteAsync_ShouldKeepEveryLineWhenCalledConcurrently()
+    {
+        var service = new LoggingService(_logDirectory);
+        const int writers = 8;
+        const int linesPerWriter = 250;
+
+        await Task.WhenAll(Enumerable.Range(0, writers).Select(writer => Task.Run(async () =>
+        {
+            for (int line = 0; line < linesPerWriter; line++)
+            {
+                await service.WriteAsync($"同時の書き込み {writer}-{line}");
+            }
+        })));
+
+        string[] lines = (await File.ReadAllTextAsync(Path.Combine(_logDirectory, "winui3.log")))
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(writers * linesPerWriter);
+        lines.Select(line => line[(line.IndexOf("同時の書き込み", StringComparison.Ordinal))..].TrimEnd('\r'))
+            .Should().OnlyHaveUniqueItems();
+    }
+
     [Fact]
     public async Task WriteAsync_ShouldRotateWhenLimitExceeded()
     {
