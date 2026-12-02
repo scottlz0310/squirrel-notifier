@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - アプリの終了の各段階を、`winui3.log` に「終了処理:」として記録する。終了の要求から 5 秒経っても終了していない場合は、5 秒ごと（最大 6 回）に、最後の段階、残っているウィンドウ、スレッド数を記録する。MSIX の削除で、通知を受けた後に終了せず、約 30 秒後に強制終了された事象の、止まった位置を調べるため（[#621](https://github.com/scottlz0310/squirrel-notifier/issues/621)）。
 
+### Changed
+
+- `uninstall.ps1` を保存して実行する手順を、`docs/msix.md` とリリースノートに加えた。ダウンロードしたスクリプトは署名がなく、`.\uninstall.ps1` のように直接実行すると、実行ポリシーで拒否されることがある。`-ExecutionPolicy Bypass -File` か、ファイルのプロパティの「許可する」（`Unblock-File`）で実行する。導入の手順にも、同じ説明を加えた（[#622](https://github.com/scottlz0310/squirrel-notifier/issues/622)）。
+
 ## [0.29.0] - 2026-12-01
 
 MSIX 版を 1 行で削除できる uninstall.ps1 を追加しました。起動中のアプリを更新・削除すると終了せずに残る不具合も修正しています。

@@ -37,6 +37,8 @@ notepad "$HOME\Downloads\install.ps1"
 powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\install.ps1"
 ```
 
+ダウンロードしたスクリプトには署名がないため、実行ポリシーによっては、`.\install.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されます。上の `-ExecutionPolicy Bypass -File` で実行するか、ファイルのプロパティの「許可する」（`Unblock-File`）を選んでから実行します。
+
 ### 手動で導入する
 
 1. 最新の[リリース](https://github.com/scottlz0310/squirrel-notifier/releases/latest)から `SquirrelNotifier-signing.cer` をダウンロードし、[信頼登録](#信頼登録利用する各マシン)します。マシンごとに 1 回だけです。
@@ -64,6 +66,16 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 ほかの利用者がアンインストールした後に同じ 1 行を実行すると、残した登録を解除します。
 
 署名の証明書を[更新](#更新)した後は、最新の `uninstall.ps1` が解除するのは新しい証明書だけです。古い証明書は手動で削除します。
+
+### 内容を確認してからアンインストールする
+
+```powershell
+iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1 -OutFile "$HOME\Downloads\uninstall.ps1"
+notepad "$HOME\Downloads\uninstall.ps1"
+powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\uninstall.ps1"
+```
+
+ダウンロードしたスクリプトには署名がないため、実行ポリシーによっては、`.\uninstall.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されます。上の `-ExecutionPolicy Bypass -File` で実行するか、ファイルのプロパティの「許可する」（`Unblock-File`）を選んでから実行します。
 
 ### 手動でアンインストールする
 
