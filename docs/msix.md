@@ -33,11 +33,13 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
 
-1. 取得します。毎回、新しいフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのファイルを削除することもありません。
+1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）だけを、削除して作り直してから保存します。毎回空のフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのフォルダーとファイルには触れません。
 
    ```powershell
-   $folder = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "squirrel-notifier-$([guid]::NewGuid().ToString('N'))")
-   $path = Join-Path $folder.FullName 'install.ps1'
+   $folder = Join-Path $env:TEMP 'squirrel-notifier-scripts'
+   Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Path $folder | Out-Null
+   $path = Join-Path $folder 'install.ps1'
    iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1 -OutFile $path
    ```
 
@@ -54,17 +56,27 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
    powershell -ExecutionPolicy Bypass -File $path
    ```
 
+4. 後片付けとして、保存したフォルダーを削除します。
+
+   ```powershell
+   Remove-Item -LiteralPath $folder -Recurse -Force
+   ```
+
+   途中で止めた場合は、削除しなくても、次の手順 1 が同じフォルダーを作り直すため、フォルダーは増えません。
+
 #### 実行ポリシーで拒否される場合
 
-ダウンロードしたスクリプトには署名がないため、`.\install.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されることがあります。対処は、有効な実行ポリシーで変わります。`Get-ExecutionPolicy -List` で、`Undefined` ではない最初の値（`MachinePolicy`、`UserPolicy`、`Process`、`CurrentUser`、`LocalMachine` の順）を確かめます（優先順位は、Microsoft の[実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)による）。
+ダウンロードしたスクリプトには署名がないため、`.\install.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されることがあります。対処は、**有効なポリシーの値**と、**それを設定したのがグループポリシーか**で決まります。
 
-| 有効なポリシー | 対処 |
-|---|---|
-| `RemoteSigned`（Windows の既定）で、拒否の原因が、ダウンロード元のマーク | ファイルのプロパティの「許可する」（`Unblock-File`）を選んでから実行するか、手順 3 の `-ExecutionPolicy Bypass -File` で実行します |
-| `CurrentUser` か `LocalMachine` が `AllSigned` | 「許可する」を選んでも、署名が必要なため、実行できません。`-ExecutionPolicy Bypass` の指定は、これらの設定より優先されるため、手順 3 で実行できます |
-| `MachinePolicy` か `UserPolicy` が `Undefined` 以外（グループポリシー） | グループポリシーは、`-ExecutionPolicy` の指定より優先されるため、どちらの方法でも実行できません。組織の管理者の判断に従い、[手動で導入する](#手動で導入する)手順を使います |
+`Get-ExecutionPolicy -List` で、上から `Undefined` ではない最初の行が、有効なポリシーです（`MachinePolicy`、`UserPolicy`、`Process`、`CurrentUser`、`LocalMachine` の順。Microsoft の[実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)による）。その行が `MachinePolicy` か `UserPolicy` の場合は、グループポリシーの設定です。
 
-内容の確認と署名の検査を省くため、拒否されたときに、ファイルを経由しない 1 行の実行（`iex`）へ切り替えることは勧めません。
+| 有効なポリシーの値 | 「許可する」（`Unblock-File`） | 手順 3 の `-ExecutionPolicy Bypass` |
+|---|---|---|
+| `RemoteSigned`（Windows の既定） | 使えます。拒否の原因が、ダウンロード元のマークの場合です。グループポリシーの設定でも使えます（組織の運用ルールに従います） | 設定元がグループポリシーではない（`Process`、`CurrentUser`、`LocalMachine`）場合に使えます。グループポリシーの設定は、この指定より優先されるため、使えません |
+| `AllSigned` | 使えません（ダウンロード元のマークを外しても、署名が必要です） | `RemoteSigned` と同じです |
+| `Restricted` | 使えません（スクリプトを実行できません） | `RemoteSigned` と同じです |
+
+どちらの方法も使えない場合（たとえば、グループポリシーで `AllSigned` が設定されている場合）は、組織の管理者の判断に従い、[手動で導入する](#手動で導入する)手順を使います。内容の確認と署名の検査を省くため、ファイルを経由しない 1 行の実行（`iex`）へ切り替えることは勧めません。
 
 ### 手動で導入する
 
@@ -98,11 +110,13 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
 
-1. 取得します。毎回、新しいフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのファイルを削除することもありません。
+1. 取得します。専用のフォルダー（`%TEMP%\squirrel-notifier-scripts`）だけを、削除して作り直してから保存します。毎回空のフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのフォルダーとファイルには触れません。
 
    ```powershell
-   $folder = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "squirrel-notifier-$([guid]::NewGuid().ToString('N'))")
-   $path = Join-Path $folder.FullName 'uninstall.ps1'
+   $folder = Join-Path $env:TEMP 'squirrel-notifier-scripts'
+   Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Path $folder | Out-Null
+   $path = Join-Path $folder 'uninstall.ps1'
    iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1 -OutFile $path
    ```
 
@@ -119,7 +133,15 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
    powershell -ExecutionPolicy Bypass -File $path
    ```
 
-拒否された場合の対処は、導入の[実行ポリシーで拒否される場合](#実行ポリシーで拒否される場合)と同じです。グループポリシーで実行できない場合は、[手動でアンインストールする](#手動でアンインストールする)手順を使います。
+4. 後片付けとして、保存したフォルダーを削除します。
+
+   ```powershell
+   Remove-Item -LiteralPath $folder -Recurse -Force
+   ```
+
+   途中で止めた場合は、削除しなくても、次の手順 1 が同じフォルダーを作り直すため、フォルダーは増えません。
+
+拒否された場合の対処は、導入の[実行ポリシーで拒否される場合](#実行ポリシーで拒否される場合)の表と同じです。どちらの方法も使えない場合は、[手動でアンインストールする](#手動でアンインストールする)手順を使います。
 
 ### 手動でアンインストールする
 
