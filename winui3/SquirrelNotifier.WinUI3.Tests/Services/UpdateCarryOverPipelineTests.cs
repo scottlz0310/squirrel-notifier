@@ -192,7 +192,9 @@ public sealed class UpdateCarryOverPipelineTests : IDisposable
             _ => { },
             _processing.ProcessingSnapshot,
             () => { },
-            _ => { }));
+            _ => { },
+            _ => { }),
+            "1.0.0");
         await preparation.PrepareAsync();
         return new UpdateCarryOverStore(_directory).Take();
     }

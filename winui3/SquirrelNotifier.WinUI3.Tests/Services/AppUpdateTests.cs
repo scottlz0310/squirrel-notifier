@@ -18,6 +18,7 @@ public sealed class AppUpdateTests : IDisposable
     private readonly List<UpdateDialogPresentation> _dialogs = [];
     private SubscriptionState _subscriptionState = SubscriptionState.Running;
     private readonly List<UpdateNotice> _notices = [];
+    private readonly List<UpdateNotice> _updatedNotices = [];
     private readonly List<string?> _availableVersions = [];
     private readonly List<ReviewEvent> _processing = [];
     private readonly List<bool> _applying = [];
@@ -42,8 +43,8 @@ public sealed class AppUpdateTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, "")]
-    [InlineData(false, "--tray")]
+    [InlineData(true, "--updated-from=1.0.0")]
+    [InlineData(false, "--tray --updated-from=1.0.0")]
     public async Task Check_ShouldApplyAppInstallerUpdateAndCarryHeldReviews(bool isWindowVisible, string restartArguments)
     {
         _isWindowVisible = isWindowVisible;
@@ -191,6 +192,34 @@ public sealed class AppUpdateTests : IDisposable
         _dialogs.Should().ContainSingle().Which.Message.Should().Contain(expected);
     }
 
+    // 更新を適用して再起動した新版だけが、更新が終わったことを通知する。適用されていない（版が同じ）場合は通知しない
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("--tray", false)]
+    [InlineData("--updated-from=", false)]
+    [InlineData("--updated-from=3.4.5", false)]
+    [InlineData("--updated-from=3.4.4", true)]
+    [InlineData("--tray --updated-from=3.4.4", true)]
+    public void NotifyIfUpdated_ShouldNotifyOnlyAfterVersionChanged(string commandLine, bool expectsNotice)
+    {
+        Mock<IPackageUpdateAccessor> accessor = CreateAccessor();
+        accessor.SetupGet(a => a.CurrentVersion).Returns(new Version(3, 4, 5, 0));
+        using AppUpdate update = Create(accessor.Object, string.Empty);
+        string[] args = commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        update.NotifyIfUpdated(args);
+
+        if (expectsNotice)
+        {
+            _updatedNotices.Should().ContainSingle().Which.Should().Be(
+                new UpdateNotice("更新が完了しました", "バージョン 3.4.4 から 3.4.5 に更新しました。"));
+        }
+        else
+        {
+            _updatedNotices.Should().BeEmpty();
+        }
+    }
+
     [Fact]
     public void TakeCarriedReviews_ShouldLogUnreadableFile()
     {
@@ -259,7 +288,8 @@ public sealed class AppUpdateTests : IDisposable
             _availableVersions.Add,
             () => [.. _processing],
             () => _applyingNotices++,
-            _applying.Add);
+            _applying.Add,
+            _updatedNotices.Add);
 
     private AppUpdate Create(IPackageUpdateAccessor? accessor, string response, TimeProvider? timeProvider = null)
     {

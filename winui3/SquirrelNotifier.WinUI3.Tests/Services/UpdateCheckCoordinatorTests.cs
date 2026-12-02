@@ -184,6 +184,7 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
         {
             applier.SetupGet(a => a.IsWaiting).Returns(staysWaiting);
         }).Returns(Task.CompletedTask);
+        applier.Setup(a => a.GetWaitStatus()).Returns(new UpdateWaitStatus(true, TimeSpan.FromSeconds(30)));
         UpdateCheckCoordinator coordinator = Create(_ => Task.FromResult(Result(true)), applier.Object);
 
         await coordinator.CheckAsync(true, dialog =>
@@ -199,6 +200,7 @@ public sealed class UpdateCheckCoordinatorTests : IDisposable
         if (staysWaiting)
         {
             _dialogs.Last().Title.Should().Be("更新の適用を待っています");
+            _dialogs.Last().Message.Should().Contain("実行中のレビューがなくなり").And.Contain("あと約 30 秒");
             _dialogs.Last().IsUpdateAvailable.Should().BeFalse("取りやめを既定のボタンにしない");
         }
 

@@ -6,6 +6,11 @@ using SquirrelNotifier.WinUI3.Helpers;
 
 namespace SquirrelNotifier.WinUI3.Services;
 
+/// <summary>適用を待っている理由（#623）.</summary>
+/// <param name="IsReviewActive">レビューの起動処理中または実行中か.</param>
+/// <param name="UptimeRemaining">起動からの待機の残り時間。待機が済んでいる場合は 0.</param>
+internal readonly record struct UpdateWaitStatus(bool IsReviewActive, TimeSpan UptimeRemaining);
+
 /// <summary>更新の適用を依頼する側から見た操作.</summary>
 internal interface IUpdateApplier
 {
@@ -18,6 +23,10 @@ internal interface IUpdateApplier
     Task RequestAsync();
 
     void Cancel();
+
+    /// <summary>適用を待っている理由を、いまの状態から求める.</summary>
+    /// <returns>待っている理由.</returns>
+    UpdateWaitStatus GetWaitStatus();
 }
 
 /// <summary>適用の直前と、適用できなかった場合の処理.</summary>
@@ -98,6 +107,12 @@ internal sealed class UpdateApplyCoordinator(
         _state = ApplyState.Idle;
         _ = loggingService.WriteAsync("[Update] 更新の適用を取りやめました。");
         requestReevaluation();
+    }
+
+    public UpdateWaitStatus GetWaitStatus()
+    {
+        TimeSpan remaining = MinimumUptime - getProcessUptime();
+        return new UpdateWaitStatus(isReviewActive(), remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
     }
 
     /// <summary>適用待ちの場合に、条件がそろっていれば適用する。レビューの状態が変わるたびに呼ぶ.</summary>
