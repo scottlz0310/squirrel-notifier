@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `uninstall.ps1` を保存して実行する手順を、`docs/msix.md` とリリースノートに加えた。ダウンロードしたスクリプトは署名がなく、`.\uninstall.ps1` のように直接実行すると、実行ポリシーで拒否されることがある。`-ExecutionPolicy Bypass -File` か、ファイルのプロパティの「許可する」（`Unblock-File`）で実行する。導入の手順にも、同じ説明を加えた（[#622](https://github.com/scottlz0310/squirrel-notifier/issues/622)）。
+- `uninstall.ps1` を保存して実行する手順を、`docs/msix.md` とリリースノートに加えた。ダウンロードしたスクリプトは署名がなく、`.\uninstall.ps1` のように直接実行すると、実行ポリシーで拒否されることがある。`-ExecutionPolicy Bypass -File` か、ファイルのプロパティの「許可する」（`Unblock-File`）で実行する。取得に失敗したときに、以前の同名のファイルを実行しないよう、取得、確認、実行の手順を分けた。`AllSigned` の環境や、グループポリシーで実行ポリシーが設定されている環境は、ファイルを実行する方法が使えないことを明記した。導入の手順にも、同じ変更を加えた（[#622](https://github.com/scottlz0310/squirrel-notifier/issues/622)）。
 
 ## [0.29.0] - 2026-12-01
 
