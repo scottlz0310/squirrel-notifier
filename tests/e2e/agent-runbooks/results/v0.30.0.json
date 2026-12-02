@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "version": "0.30.0",
+  "testedCommit": "a4fd80a677bfeb1328ac0c8359aecf9f3c6cc367",
+  "productVersion": "0.30.0+a4fd80a677bfeb1328ac0c8359aecf9f3c6cc367",
+  "executedAt": "2026-12-02T03:47:03Z",
+  "executor": {
+    "agent": "claude-code",
+    "model": "Claude Sonnet 5.5",
+    "implementerSession": false
+  },
+  "environment": {
+    "os": "Microsoft Windows 11 Pro 10.0.26300",
+    "notes": "準備 PR #628 の対象コミット（a4fd80a）を実装と別のセッションで検証した。常駐の v0.29.0 MSIX 版（PID 44648）を起動したまま、メインの作業ツリー（release/v0.30.0、クリーン）で各シナリオの開始時にビルドした成果物を使用した。実行時間は各シナリオの Start-RunbookEnvironment.ps1 の startedAt から Stop-RunbookEnvironment.ps1 の stoppedAt までで、ビルド時間を含まない。証跡は %TEMP%\\squirrel-notifier-runbook 内の各 run ディレクトリからの相対パス。全シナリオで操作のたびに Responding=True を確認した。"
+  },
+  "scenarios": [
+    {
+      "id": "isolated-launch",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 11,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "StopButton isEnabled=true、StatusText=Subscribed.、Maximize windowState=Maximized（20261202-124446-isolated-launch）。"
+        },
+        {
+          "kind": "log",
+          "path": "evidence/process-files.json",
+          "summary": "テスト用 PID 14044 の実行パスは run.appPath と一致。常駐 v0.29.0 MSIX 版の PID 44648 は別プロセスで稼働を継続し、隔離データに settings.json（2077 バイト）と logs/winui3.log（444 バイト）があった。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": []
+    },
+    {
+      "id": "review-event-flow",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 23,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "TitleText=opened: fixture-owner/fixture-repository#307 に完全一致。ReviewEventList に #309、#308、#307 の 3 件を確認後、Maximize（windowState=Maximized）して #307 の LaunchReviewerButton をクリックし、「reviewer 実行完了（結果未確認）」の表示を確認（20261202-124532-review-event-flow）。"
+        },
+        {
+          "kind": "observation",
+          "path": "observations/launcher.jsonl",
+          "summary": "arguments=[review, fixture-owner/fixture-repository#307, opened]、exitCode=0、workingDirectory=data\\launcher-workspace\\reviewer\\fixture-owner\\fixture-repository\\307。"
+        },
+        {
+          "kind": "log",
+          "path": "data/logs/winui3.log",
+          "summary": "Review process finished. ExitCode=0（31 行目）と [Cycle] fixture-owner/fixture-repository #307 ラウンド 1 の reviewer 実行が終了しました（32 行目）を確認。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": [
+        "手順 5 の launcher.jsonl を、ボタンのクリック直後（reviewer の終了前）に読んだため、一度ファイルが無いと読めなかった。アプリの不具合ではなく実行側の順序の誤りで、手順 6 の完了表示を確かめた後に同じファイルを読み直して合否の基準を満たすことを確認した。再実行はしていない（attempts=1）。"
+      ]
+    },
+    {
+      "id": "register-while-stopped",
+      "result": "pass",
+      "attempts": 1,
+      "durationSeconds": 28,
+      "evidence": [
+        {
+          "kind": "uia",
+          "path": "evidence/uia.jsonl",
+          "summary": "初回購読後に Maximize（windowState=Maximized）し、StopButton クリック後に StartButton が有効。PrReferenceBox 入力と EnqueueReviewButton クリック後の確認ダイアログで PrimaryButton をクリックし、StopButton が再び有効になった（20261202-124635-register-while-stopped）。"
+        },
+        {
+          "kind": "observation",
+          "path": "observations/subscriber.jsonl",
+          "summary": "mode=call は 1 件。--tool enqueue_review、--url は run.gatewayUrl（http://127.0.0.1:63475/）と一致。--args は owner=fixture-owner、repo=fixture-repository、prNumber=320、reason=opened、exitCode=0。"
+        },
+        {
+          "kind": "log",
+          "path": "data/logs/winui3.log",
+          "summary": "購読再開の State: Running（13 行目）、Enqueuing review: fixture-owner/fixture-repository#320 (reason=opened)（15 行目）、enqueue_review call finished. ExitCode=0（16 行目）の順序を確認。"
+        },
+        {
+          "kind": "isolation",
+          "path": "evidence/isolation.json",
+          "summary": "isolated=true、realSettingsUnchanged=true、findings=[]、leftoverProcessesStopped=[]。"
+        }
+      ],
+      "flaky": []
+    }
+  ]
+}

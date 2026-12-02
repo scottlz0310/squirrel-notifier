@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-02
+
+アプリ内の更新に、更新が終わったことの通知と、待っている理由や段階の表示を加えました。
+これらは、この版から次の版へ更新するときから表示されます。終了の各段階の診断ログを加え、ログの行が失われる不具合も修正しています。
+
 ### Added
 
 - アプリの終了の各段階を、`winui3.log` に「終了処理:」として記録する。終了の要求から 5 秒経っても終了していない場合は、5 秒ごと（最大 6 回）に、最後の段階、残っているウィンドウ、スレッド数を記録する。MSIX の削除で、通知を受けた後に終了せず、約 30 秒後に強制終了された事象の、止まった位置を調べるため（[#621](https://github.com/scottlz0310/squirrel-notifier/issues/621)）。
@@ -807,7 +812,8 @@ v0.6.0 から引き続き未修正です。次回以降で対応します。
 - 開発用ツールセットの Python プロジェクト名を `squirrel-notifier-devtools` に変更
 - トレイ通知のイベント発生時、レビュー URL 開くボタンを（今回のスコープ外のため）一旦削除
 
-[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.1...v0.28.0
 [0.27.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.0...v0.27.1
