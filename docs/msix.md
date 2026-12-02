@@ -33,11 +33,11 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
 
-1. 取得します。以前の同名のファイルを先に削除するため、取得に失敗しても、古いファイルは残りません。
+1. 取得します。毎回、新しいフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのファイルを削除することもありません。
 
    ```powershell
-   $path = "$HOME\Downloads\install.ps1"
-   Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
+   $folder = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "squirrel-notifier-$([guid]::NewGuid().ToString('N'))")
+   $path = Join-Path $folder.FullName 'install.ps1'
    iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/install.ps1 -OutFile $path
    ```
 
@@ -56,14 +56,15 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 #### 実行ポリシーで拒否される場合
 
-ダウンロードしたスクリプトには署名がないため、`.\install.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されることがあります（Windows の既定の `RemoteSigned` は、ダウンロードしたファイルが対象です）。上の手順 3 の `-ExecutionPolicy Bypass -File` で実行するか、ファイルのプロパティの「許可する」（`Unblock-File`）を選んでから実行します。
+ダウンロードしたスクリプトには署名がないため、`.\install.ps1` のように直接実行すると、「デジタル署名されていません」として拒否されることがあります。対処は、有効な実行ポリシーで変わります。`Get-ExecutionPolicy -List` で、`Undefined` ではない最初の値（`MachinePolicy`、`UserPolicy`、`Process`、`CurrentUser`、`LocalMachine` の順）を確かめます（優先順位は、Microsoft の[実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)による）。
 
-次の環境では、ファイルを実行する方法は使えません。
+| 有効なポリシー | 対処 |
+|---|---|
+| `RemoteSigned`（Windows の既定）で、拒否の原因が、ダウンロード元のマーク | ファイルのプロパティの「許可する」（`Unblock-File`）を選んでから実行するか、手順 3 の `-ExecutionPolicy Bypass -File` で実行します |
+| `CurrentUser` か `LocalMachine` が `AllSigned` | 「許可する」を選んでも、署名が必要なため、実行できません。`-ExecutionPolicy Bypass` の指定は、これらの設定より優先されるため、手順 3 で実行できます |
+| `MachinePolicy` か `UserPolicy` が `Undefined` 以外（グループポリシー） | グループポリシーは、`-ExecutionPolicy` の指定より優先されるため、どちらの方法でも実行できません。組織の管理者の判断に従い、[手動で導入する](#手動で導入する)手順を使います |
 
-- `AllSigned` の環境: 「許可する」を選んでも、署名が必要です
-- グループポリシーで実行ポリシーが設定されている環境: ポリシーは、`-ExecutionPolicy` の指定より優先されます（`Get-ExecutionPolicy -List` で、`MachinePolicy` か `UserPolicy` が `Undefined` 以外のとき。Microsoft の[実行ポリシーの説明](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.core/about/about_execution_policies)による）
-
-その場合は、ファイルを経由しない、上の 1 行で実行する方法（`iex`）を使います。`AllSigned` の環境で、`iex` で実行できることを確認しています。
+内容の確認と署名の検査を省くため、拒否されたときに、ファイルを経由しない 1 行の実行（`iex`）へ切り替えることは勧めません。
 
 ### 手動で導入する
 
@@ -97,11 +98,11 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
 
 同じ PowerShell で、手順を 1 つずつ実行します。**エラーが出た場合と、手順 2 でファイルが表示されない場合は、手順 3 に進みません。**
 
-1. 取得します。以前の同名のファイルを先に削除するため、取得に失敗しても、古いファイルは残りません。
+1. 取得します。毎回、新しいフォルダーへ保存するため、取得に失敗しても、以前のファイルは残りません。ほかのファイルを削除することもありません。
 
    ```powershell
-   $path = "$HOME\Downloads\uninstall.ps1"
-   Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
+   $folder = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "squirrel-notifier-$([guid]::NewGuid().ToString('N'))")
+   $path = Join-Path $folder.FullName 'uninstall.ps1'
    iwr -UseBasicParsing https://github.com/scottlz0310/squirrel-notifier/releases/latest/download/uninstall.ps1 -OutFile $path
    ```
 
@@ -118,7 +119,7 @@ iex ([Text.Encoding]::UTF8.GetString((iwr -UseBasicParsing https://github.com/sc
    powershell -ExecutionPolicy Bypass -File $path
    ```
 
-拒否された場合の対処と、使えない環境は、導入の[実行ポリシーで拒否される場合](#実行ポリシーで拒否される場合)と同じです。ファイルを経由しない、上の 1 行で実行する方法（`iex`）か、手動の手順を使います。
+拒否された場合の対処は、導入の[実行ポリシーで拒否される場合](#実行ポリシーで拒否される場合)と同じです。グループポリシーで実行できない場合は、[手動でアンインストールする](#手動でアンインストールする)手順を使います。
 
 ### 手動でアンインストールする
 
