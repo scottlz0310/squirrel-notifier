@@ -18,6 +18,7 @@ internal interface IPackageUpdateAccessor
     /// </summary>
     /// <param name="appInstallerUri">適用する .appinstaller の URI.</param>
     /// <param name="restartArguments">再起動するプロセスに渡す引数。引数が無い場合は空文字.</param>
+    /// <param name="onProgress">Windows が進捗（0 から 100 の百分率）を通知するたびに、呼び出し元のスレッドの文脈で呼ぶ.</param>
     /// <returns>プロセスが終了しなかった場合に完了する Task.</returns>
-    Task ApplyAsync(Uri appInstallerUri, string restartArguments);
+    Task ApplyAsync(Uri appInstallerUri, string restartArguments, Action<int> onProgress);
 }

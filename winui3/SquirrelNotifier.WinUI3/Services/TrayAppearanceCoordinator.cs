@@ -3,6 +3,7 @@
 // </copyright>
 
 using SquirrelNotifier.WinUI3.Helpers;
+using SquirrelNotifier.WinUI3.Models;
 
 namespace SquirrelNotifier.WinUI3.Services;
 
@@ -18,7 +19,7 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
     private string _iconFileName = SubscriptionStateCoordinator.NormalIconFileName;
     private string _tooltip = SubscriptionStateCoordinator.ApplicationTitle;
     private string? _availableVersion;
-    private bool _isApplying;
+    private UpdateApplyStage _applyStage;
 
     public void ApplySubscription(string iconFileName, string tooltip)
     {
@@ -33,11 +34,11 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
         Render();
     }
 
-    /// <summary>更新を適用中かを反映する.</summary>
-    /// <param name="isApplying">更新を適用中か.</param>
-    public void ApplyUpdateInProgress(bool isApplying)
+    /// <summary>更新の適用の段階を反映する.</summary>
+    /// <param name="stage">適用の段階。適用中ではない場合は <see cref="UpdateApplyStage.Idle"/>.</param>
+    public void ApplyUpdateInProgress(UpdateApplyStage stage)
     {
-        _isApplying = isApplying;
+        _applyStage = stage;
         Render();
     }
 
@@ -47,9 +48,8 @@ internal sealed class TrayAppearanceCoordinator(Action<string> updateIcon, Actio
             ? _iconFileName
             : $"{Path.GetFileNameWithoutExtension(_iconFileName)}-update.ico");
 
-        string? update = _isApplying
-            ? UpdateApplyingText.Status
-            : _availableVersion is null ? null : UpdateAvailabilityText.Format(_availableVersion);
+        string? update = UpdateApplyingText.FormatStatus(_applyStage)
+            ?? (_availableVersion is null ? null : UpdateAvailabilityText.Format(_availableVersion));
 
         // ツールチップは長いと末尾が切れるため、エラーの内容より前に置く
         string title = SubscriptionStateCoordinator.ApplicationTitle;

@@ -3,6 +3,7 @@
 // </copyright>
 
 using SquirrelNotifier.WinUI3.Helpers;
+using SquirrelNotifier.WinUI3.Models;
 
 namespace SquirrelNotifier.WinUI3.Services;
 
@@ -54,7 +55,7 @@ internal interface IUpdateRestartPreparation
 /// <param name="requestReevaluation">UI スレッドで保留の再評価（と適用の再試行）を依頼する.</param>
 /// <param name="timeProvider">起動からの経過を待つタイマーの提供元.</param>
 /// <param name="notifyApplying">適用を始めたことを利用者へ知らせる.</param>
-/// <param name="showApplying">適用中の表示を切り替える.</param>
+/// <param name="showApplying">適用の段階の表示を切り替える.</param>
 internal sealed class UpdateApplyCoordinator(
     IPackageUpdateAccessor accessor,
     Func<bool> isReviewActive,
@@ -65,12 +66,14 @@ internal sealed class UpdateApplyCoordinator(
     Action requestReevaluation,
     TimeProvider timeProvider,
     Action notifyApplying,
-    Action<bool> showApplying) : IUpdateApplier, IDisposable
+    Action<UpdateApplyStage> showApplying) : IUpdateApplier, IDisposable
 {
     // Windows は起動から 60 秒未満のプロセスを再起動しないため、余裕を足して待つ
     internal static readonly TimeSpan MinimumUptime = TimeSpan.FromSeconds(65);
 
     private ApplyState _state = ApplyState.Idle;
+    private UpdateApplyStage _stage = UpdateApplyStage.Idle;
+    private int _lastProgress = -1;
     private ITimer? _uptimeTimer;
 
     private enum ApplyState
@@ -142,8 +145,8 @@ internal sealed class UpdateApplyCoordinator(
             string restartArguments = await preparation.PrepareAsync();
             await loggingService.WriteAsync($"[Update] 更新を適用して再起動します: {uri.AbsoluteUri}");
             notifyApplying();
-            showApplying(true);
-            await accessor.ApplyAsync(uri, restartArguments);
+            ShowStage(UpdateApplyStage.Downloading);
+            await accessor.ApplyAsync(uri, restartArguments, OnProgress);
 
             // 適用できる場合はここへ到達する前にプロセスが終了する
             failure = "アプリが再起動されませんでした。更新が適用されている場合は、次の起動から新しい版になります。";
@@ -165,12 +168,40 @@ internal sealed class UpdateApplyCoordinator(
         }
 
         _state = ApplyState.Idle;
-        showApplying(false);
+        _lastProgress = -1;
+        ShowStage(UpdateApplyStage.Idle);
         reportFailure(failure);
         requestReevaluation();
     }
 
     public void Dispose() => StopUptimeTimer();
+
+    // Windows の進捗は、ダウンロードの間は届かず、ダウンロードの後に届き始める（docs/msix.md）。
+    // 百分率は途中で止まって見えるため表示せず、最初の通知を受けた時点で段階だけを進める。値は実機の確認のために記録する
+    private void OnProgress(int percentage)
+    {
+        if (_state != ApplyState.Applying)
+        {
+            return;
+        }
+
+        if (percentage != _lastProgress)
+        {
+            _lastProgress = percentage;
+            _ = loggingService.WriteAsync($"[Update] 適用の進捗の通知を受けました: {percentage}%");
+        }
+
+        if (_stage == UpdateApplyStage.Downloading)
+        {
+            ShowStage(UpdateApplyStage.Registering);
+        }
+    }
+
+    private void ShowStage(UpdateApplyStage stage)
+    {
+        _stage = stage;
+        showApplying(stage);
+    }
 
     private void StopUptimeTimer()
     {

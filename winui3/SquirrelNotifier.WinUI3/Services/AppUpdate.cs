@@ -25,7 +25,7 @@ internal sealed record AppUpdateHost(
     Action<string?> ShowAvailableVersion,
     Func<IReadOnlyList<ReviewEvent>> GetProcessingReviews,
     Action NotifyApplying,
-    Action<bool> ShowApplying,
+    Action<UpdateApplyStage> ShowApplying,
     Action<UpdateNotice> NotifyUpdated);
 
 /// <summary>

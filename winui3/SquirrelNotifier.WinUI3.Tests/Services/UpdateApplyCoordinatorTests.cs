@@ -4,6 +4,7 @@
 
 using FluentAssertions;
 using Moq;
+using SquirrelNotifier.WinUI3.Models;
 using SquirrelNotifier.WinUI3.Services;
 
 namespace SquirrelNotifier.WinUI3.Tests.Services;
@@ -21,7 +22,8 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
     private TimeSpan _uptime = TimeSpan.FromMinutes(10);
     private int _reevaluations;
     private int _applyingNotices;
-    private readonly List<bool> _applying = [];
+    private readonly List<UpdateApplyStage> _applying = [];
+    private Action<int>? _reportProgress;
 
     // 適用できた場合はプロセスが終了するため、戻らない Task で表す
     private readonly TaskCompletionSource _processExit = new();
@@ -30,11 +32,13 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
     public UpdateApplyCoordinatorTests()
     {
         _accessor.SetupGet(accessor => accessor.AppInstallerUri).Returns(_uri);
-        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>())).Returns(() =>
-        {
-            _applyStarted.SetResult();
-            return _processExit.Task;
-        });
+        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<Action<int>>()))
+            .Returns((Uri _, string _, Action<int> onProgress) =>
+            {
+                _reportProgress = onProgress;
+                _applyStarted.SetResult();
+                return _processExit.Task;
+            });
         _preparation.Setup(preparation => preparation.PrepareAsync()).ReturnsAsync("--tray");
     }
 
@@ -49,7 +53,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         coordinator.IsPending.Should().BeTrue();
         coordinator.IsWaiting.Should().BeFalse();
         request.IsCompleted.Should().BeFalse();
-        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray"), Times.Once);
+        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray", It.IsAny<Action<int>>()), Times.Once);
 
         // 適用中の再依頼・取りやめ・再試行は何もしない
         await coordinator.RequestAsync();
@@ -75,7 +79,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _ = coordinator.TryApplyAsync();
         await ApplyStartedAsync();
 
-        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray"), Times.Once);
+        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray", It.IsAny<Action<int>>()), Times.Once);
     }
 
     [Fact]
@@ -96,7 +100,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         _ = coordinator.TryApplyAsync();
         await ApplyStartedAsync();
 
-        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray"), Times.Once);
+        _accessor.Verify(accessor => accessor.ApplyAsync(_uri, "--tray", It.IsAny<Action<int>>()), Times.Once);
         _time.IsTimerDisposed.Should().BeTrue();
     }
 
@@ -149,7 +153,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
                 _preparation.Setup(preparation => preparation.PrepareAsync()).ThrowsAsync(new IOException("保存に失敗"));
                 break;
             case "apply":
-                _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>()))
+                _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<Action<int>>()))
                     .ThrowsAsync(new InvalidOperationException("登録に失敗"));
                 break;
             default:
@@ -190,19 +194,61 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         await ApplyStartedAsync();
 
         _applyingNotices.Should().Be(1);
-        _applying.Should().Equal(true);
+        _applying.Should().Equal(UpdateApplyStage.Downloading);
 
         // プロセスが終了せずに適用が戻るのは失敗
         _processExit.SetResult();
         await request;
 
-        _applying.Should().Equal(true, false);
+        _applying.Should().Equal(UpdateApplyStage.Downloading, UpdateApplyStage.Idle);
+    }
+
+    // 最初の進捗の通知で、ダウンロードの段階から登録の段階へ進む。2 回目以降の通知では、段階を繰り返さない
+    [Theory]
+    [InlineData(new[] { 32 }, new[] { 32 })]
+    [InlineData(new[] { 0, 32, 32, 60, 60 }, new[] { 0, 32, 60 })]
+    public async Task RequestAsync_ShouldAdvanceStageOnFirstProgressAndLogChangedValues(int[] reported, int[] expectedLogged)
+    {
+        UpdateApplyCoordinator coordinator = Create();
+        Task request = coordinator.RequestAsync();
+        await ApplyStartedAsync();
+        _applying.Should().Equal(UpdateApplyStage.Downloading);
+
+        foreach (int percentage in reported)
+        {
+            _reportProgress!(percentage);
+        }
+
+        _applying.Should().Equal(UpdateApplyStage.Downloading, UpdateApplyStage.Registering);
+        string[] expectedLines = [.. expectedLogged.Select(percentage => $"適用の進捗の通知を受けました: {percentage}%")];
+        await WaitUntilAsync(() => ReadLog().Split('\n').Count(line => line.Contains("適用の進捗の通知を受けました")) >= expectedLines.Length);
+        string log = ReadLog();
+        log.Split('\n').Count(line => line.Contains("適用の進捗の通知を受けました")).Should().Be(expectedLines.Length);
+        log.Should().ContainAll(expectedLines);
+
+        _processExit.SetResult();
+        await request;
+    }
+
+    // 適用が失敗して戻った後に届いた通知は、表示を進めない
+    [Fact]
+    public async Task RequestAsync_ShouldIgnoreProgressAfterApplyEnded()
+    {
+        UpdateApplyCoordinator coordinator = Create();
+        Task request = coordinator.RequestAsync();
+        await ApplyStartedAsync();
+        _processExit.SetResult();
+        await request;
+
+        _reportProgress!(32);
+
+        _applying.Should().Equal(UpdateApplyStage.Downloading, UpdateApplyStage.Idle);
     }
 
     [Fact]
     public async Task RequestAsync_ShouldReportRepeatedErrorTextOnce()
     {
-        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>()))
+        _accessor.Setup(accessor => accessor.ApplyAsync(It.IsAny<Uri>(), It.IsAny<string>(), It.IsAny<Action<int>>()))
             .ThrowsAsync(new InvalidOperationException("見つかりません (404)。\r\n\r\n見つかりません (404)。\r\n"));
         UpdateApplyCoordinator coordinator = Create();
 
@@ -220,7 +266,7 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
         await coordinator.RequestAsync();
 
         _applyingNotices.Should().Be(0);
-        _applying.Should().Equal(false);
+        _applying.Should().Equal(UpdateApplyStage.Idle);
     }
 
     public void Dispose()
@@ -232,6 +278,29 @@ public sealed class UpdateApplyCoordinatorTests : IDisposable
     }
 
     private Task ApplyStartedAsync() => _applyStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+    private string ReadLog()
+    {
+        string path = Path.Combine(_directory, "winui3.log");
+        if (!File.Exists(path))
+        {
+            return string.Empty;
+        }
+
+        // 書き込み中のログを、共有して読む
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!condition())
+        {
+            await Task.Delay(10, timeout.Token);
+        }
+    }
 
     private UpdateApplyCoordinator Create()
         => new(
