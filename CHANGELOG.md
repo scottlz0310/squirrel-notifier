@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `tests/e2e/scripts/Invoke-DistributionE2E.ps1` で MSIX 検証対象（`Msix` / `All`）のときに `dotnet restore` へ `/p:IncludeWindowsSdkBuildTools=false` を渡さないように修正した。`Microsoft.Windows.SDK.BuildTools` のバージョン更新時に NuGet キャッシュに新版が復元されず `Build-MsixPackage.ps1` が `makeappx.exe` を見つけられずに `msix-e2e` が失敗する問題を解消した。
+
 ## [0.30.0] - 2026-12-02
 
 アプリ内の更新に、更新が終わったことの通知と、待っている理由や段階の表示を加えました。
