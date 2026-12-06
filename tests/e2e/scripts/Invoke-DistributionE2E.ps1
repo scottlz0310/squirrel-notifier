@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     実 publish payload と、MSI の build・install・uninstall、MSIX の署名・導入・起動・削除を検証します。
 
@@ -589,9 +589,16 @@ try {
     Assert-NoPreexistingInstallation
 
     Write-Phase 'アプリケーション restore を開始します。'
+    # MSIX 検証時は Build-MsixPackage.ps1 が Directory.Packages.props 指定版の
+    # Microsoft.Windows.SDK.BuildTools から makeappx.exe / signtool.exe を解決するため、
+    # restore で BuildTools を除外しない。
+    $restoreArguments = @('restore', $publishProject)
+    if ($DistributionTarget -eq 'Msi') {
+        $restoreArguments += '/p:IncludeWindowsSdkBuildTools=false'
+    }
     Invoke-ExternalCommand `
         -FilePath 'dotnet' `
-        -Arguments @('restore', $publishProject, '/p:IncludeWindowsSdkBuildTools=false') `
+        -Arguments $restoreArguments `
         -Label 'アプリケーション restore' `
         -FailureCategory 'DEPENDENCY_ACQUISITION_FAILED' | Out-Null
     Invoke-ExternalCommand `
