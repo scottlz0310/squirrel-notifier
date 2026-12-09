@@ -35,7 +35,7 @@
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="coverlet.msbuild" Version="10.1.1" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
     <!-- テスト境界の primary fixture は公式 SDK のサーバー実装をそのまま動かす（#238）。
          protocol lifecycle を手書きで複製しないため、ModelContextProtocol.Core と同一バージョンを保つこと。 -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
