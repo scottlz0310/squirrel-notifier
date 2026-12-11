@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.30.1] - 2026-12-11
 
+機能の追加や変更はありません。同梱するライブラリ（CommunityToolkit.WinUI.Controls.Sizers、ModelContextProtocol.Core）とビルドの道具を更新し、配布テストの不具合を直しています。
+
 ### Fixed
 
 - `tests/e2e/scripts/Invoke-DistributionE2E.ps1` で MSIX 検証対象（`Msix` / `All`）のときに `dotnet restore` へ `/p:IncludeWindowsSdkBuildTools=false` を渡さないように修正した。`Microsoft.Windows.SDK.BuildTools` のバージョン更新時に NuGet キャッシュに新版が復元されず `Build-MsixPackage.ps1` が `makeappx.exe` を見つけられずに `msix-e2e` が失敗する問題を解消した。
