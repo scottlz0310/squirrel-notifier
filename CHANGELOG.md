@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-11
+
+機能の追加や変更はありません。同梱するライブラリ（CommunityToolkit.WinUI.Controls.Sizers、ModelContextProtocol.Core）とビルドの道具を更新し、配布テストの不具合を直しています。
+
 ### Fixed
 
 - `tests/e2e/scripts/Invoke-DistributionE2E.ps1` で MSIX 検証対象（`Msix` / `All`）のときに `dotnet restore` へ `/p:IncludeWindowsSdkBuildTools=false` を渡さないように修正した。`Microsoft.Windows.SDK.BuildTools` のバージョン更新時に NuGet キャッシュに新版が復元されず `Build-MsixPackage.ps1` が `makeappx.exe` を見つけられずに `msix-e2e` が失敗する問題を解消した。
@@ -816,7 +820,8 @@ v0.6.0 から引き続き未修正です。次回以降で対応します。
 - 開発用ツールセットの Python プロジェクト名を `squirrel-notifier-devtools` に変更
 - トレイ通知のイベント発生時、レビュー URL 開くボタンを（今回のスコープ外のため）一旦削除
 
-[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.30.1...HEAD
+[0.30.1]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/scottlz0310/squirrel-notifier/compare/v0.27.1...v0.28.0
