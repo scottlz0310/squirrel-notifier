@@ -323,9 +323,9 @@ internal sealed partial class MainWindow : Window
                 ("CI の確定待ち", () => _ciSettleGate.Dispose()),
                 ("アプリの更新", () => _appUpdate.Dispose()),
 
-                // 監視をやめてから、監視しているウィンドウを破棄する
-                ("終了の通知の監視", () => _sessionEndSubscription.Dispose()),
+                // 監視を先にやめると、破棄の途中の WM_CLOSE でウィンドウが閉じ、プロセスが残る（#621）
                 ("トレイアイコン", () => _trayIconService.Dispose()),
+                ("終了の通知の監視", () => _sessionEndSubscription.Dispose()),
             ],
             Close,
             _windowIconService.ReleaseIcons);

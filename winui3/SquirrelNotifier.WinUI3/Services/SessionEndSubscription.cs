@@ -15,11 +15,14 @@ namespace SquirrelNotifier.WinUI3.Services;
 /// 通知を受けて終了しないと、アプリはトレイに隠れたまま残り、Windows に応答停止として強制終了される。
 /// 通知の後の <c>WM_CLOSE</c> は処理させない。トレイの隠しウィンドウが閉じる要求で破棄されると、
 /// 所有されるポップアップも破棄され、終了の処理でトレイアイコンを破棄する時に異常終了するためである.
+/// 監視は、終了の処理でトレイアイコンを破棄した後にやめる。先にやめると、破棄の途中で届いた <c>WM_CLOSE</c> で
+/// メインウィンドウが閉じ、後始末が完了してもメッセージループを抜けずにプロセスが残る（#621）.
 /// </summary>
 internal sealed class SessionEndSubscription : IDisposable
 {
     private const uint _wmClose = 0x0010;
     private const uint _wmEndSession = 0x0016;
+    private const uint _wmNcDestroy = 0x0082;
     private const nuint _subclassId = 1;
 
     private readonly HashSet<nint> _windowHandles = [];
@@ -39,6 +42,8 @@ internal sealed class SessionEndSubscription : IDisposable
 
     private delegate nint SubclassProcedure(nint windowHandle, uint message, nint wParam, nint lParam, nuint subclassId, nuint referenceData);
 
+    internal int WatchedWindowCount => _windowHandles.Count;
+
     /// <summary>ウィンドウの監視を始める。ウィンドウを作成したスレッドから呼び出す.</summary>
     /// <param name="windowHandle">監視するウィンドウ.</param>
     public void Watch(nint windowHandle)
@@ -52,7 +57,7 @@ internal sealed class SessionEndSubscription : IDisposable
         _ = _windowHandles.Add(windowHandle);
     }
 
-    /// <summary>監視をやめる。ウィンドウを閉じる前に呼び出す.</summary>
+    /// <summary>監視をやめる。先に破棄されたウィンドウの監視は、破棄の通知で外れている.</summary>
     public void Dispose()
     {
         foreach (nint windowHandle in _windowHandles)
@@ -75,6 +80,12 @@ internal sealed class SessionEndSubscription : IDisposable
         else if (message == _wmClose && _isSessionEnding)
         {
             return nint.Zero;
+        }
+        else if (message == _wmNcDestroy)
+        {
+            // 監視したまま破棄されるウィンドウがある。ウィンドウがなくなる前に監視を外す
+            _ = RemoveWindowSubclass(windowHandle, _procedure, _subclassId);
+            _ = _windowHandles.Remove(windowHandle);
         }
 
         return DefSubclassProc(windowHandle, message, wParam, lParam);
