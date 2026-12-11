@@ -42,17 +42,69 @@ public sealed class ExitDumpServiceTests : IDisposable
     public void Capture_ShouldRemoveOlderDumpsAndKeepOtherFiles()
     {
         _ = Directory.CreateDirectory(DumpDirectory);
-        foreach (string name in new[] { "exit-hang-20260101000000.dmp", "exit-hang-20260102000000.dmp", "note.txt" })
+        foreach (string name in new[]
+        {
+            "exit-hang-20260101000000.dmp",
+            "exit-hang-20260102000000.dmp",
+            "exit-hang-external-20260101000000.dmp",
+            "exit-hang-external-20260102000000.dmp",
+            "note.txt",
+        })
         {
             File.WriteAllText(Path.Combine(DumpDirectory, name), "x");
         }
 
         _ = Create(path => File.WriteAllText(path, "new")).Capture();
 
+        // 外部の監視のダンプは、数えず消さない
         string?[] names = Directory.GetFiles(DumpDirectory).Select(Path.GetFileName).ToArray();
-        names.Should().HaveCount(ExitDumpService.RetainedDumps + 1);
+        names.Should().HaveCount(ExitDumpService.RetainedDumps + 3);
         names.Should().Contain("exit-hang-20260102000000.dmp").And.Contain("note.txt")
+            .And.Contain("exit-hang-external-20260101000000.dmp").And.Contain("exit-hang-external-20260102000000.dmp")
             .And.NotContain("exit-hang-20260101000000.dmp");
+    }
+
+    [Fact]
+    public void Capture_ShouldKeepExistingDumpsWhenWritingFails()
+    {
+        _ = Directory.CreateDirectory(DumpDirectory);
+        string[] existing = ["exit-hang-20260101000000.dmp", "exit-hang-20260102000000.dmp"];
+        foreach (string name in existing)
+        {
+            File.WriteAllText(Path.Combine(DumpDirectory, name), "x");
+        }
+
+        Action act = () => Create(path => throw new IOException("容量不足")).Capture();
+
+        act.Should().Throw<IOException>();
+        Directory.GetFiles(DumpDirectory).Select(Path.GetFileName).Should().BeEquivalentTo(existing);
+    }
+
+    [Fact]
+    public void Capture_ShouldNotWriteTheDumpNameUntilTheDumpIsComplete()
+    {
+        string? written = null;
+
+        _ = Create(path =>
+        {
+            written = path;
+            File.WriteAllText(path, "new");
+        }).Capture();
+
+        written.Should().NotEndWith(".dmp");
+        File.Exists(written).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Capture_ShouldRemoveAPartialDumpLeftByAnInterruptedCapture()
+    {
+        _ = Directory.CreateDirectory(DumpDirectory);
+        string leftover = Path.Combine(DumpDirectory, "exit-hang-20260101000000.dmp.partial");
+        File.WriteAllText(leftover, "partial");
+
+        _ = Create(path => File.WriteAllText(path, "new")).Capture();
+
+        File.Exists(leftover).Should().BeFalse();
     }
 
     [Fact]
