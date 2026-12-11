@@ -79,12 +79,16 @@ internal static class Program
             return;
         }
 
+        App? app = null;
         Application.Start(p =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App(activationKind);
+            app = new App(activationKind);
         });
+
+        // 終了が遅れた場合に、メッセージループを抜けたかどうかを分けられるようにする（#621）
+        app?.RecordMessageLoopExitedAsync().GetAwaiter().GetResult();
     }
 
     private static bool DecideRedirection(AppActivationArguments activationArgs)

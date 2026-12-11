@@ -34,15 +34,18 @@ internal sealed class ExitDiagnostics : IDisposable
     private readonly Func<string, Task> _writeLogAsync;
     private readonly TimeProvider _timeProvider;
     private readonly Func<string> _describeProcess;
+    private readonly Func<string>? _captureDump;
     private readonly object _lock = new();
     private readonly List<LaneState> _lanes = [];
     private ITimer? _watchdog;
     private DateTimeOffset _startedAt;
     private int _stallReports;
     private bool _isBegun;
+    private bool _isMessageLoopExited;
 
-    public ExitDiagnostics(Func<string, Task> writeLogAsync, TimeProvider timeProvider, Func<string> describeProcess)
+    public ExitDiagnostics(Func<string, Task> writeLogAsync, TimeProvider timeProvider, Func<string> describeProcess, Func<string>? captureDump = null)
     {
+        _captureDump = captureDump;
         _writeLogAsync = writeLogAsync ?? throw new ArgumentNullException(nameof(writeLogAsync));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _describeProcess = describeProcess ?? throw new ArgumentNullException(nameof(describeProcess));
@@ -94,6 +97,24 @@ internal sealed class ExitDiagnostics : IDisposable
         _ = _writeLogAsync($"[INFO] 終了処理: {lane}が完了しました（要求から {elapsed}）");
     }
 
+    /// <summary>
+    /// UI のメッセージループを抜けたことを記録する。終了が遅れた場合に、ループが終わらないのか、
+    /// 抜けた後のランタイムの終了が遅いのかを分ける.
+    /// </summary>
+    /// <returns>ログの書き込みの完了。直後にプロセスが終わるため、呼び出し元は完了を待つ.</returns>
+    public Task RecordMessageLoopExitedAsync()
+    {
+        _ = TryBegin();
+        string elapsed;
+        lock (_lock)
+        {
+            _isMessageLoopExited = true;
+            elapsed = FormatElapsed();
+        }
+
+        return _writeLogAsync($"[INFO] 終了処理: メッセージループを抜けました（要求から {elapsed}）");
+    }
+
     /// <summary>監視を止める.</summary>
     public void Dispose()
     {
@@ -140,6 +161,7 @@ internal sealed class ExitDiagnostics : IDisposable
         string lanes;
         string elapsed;
         int report;
+        string messageLoop;
         lock (_lock)
         {
             if (_watchdog is null)
@@ -152,6 +174,7 @@ internal sealed class ExitDiagnostics : IDisposable
             lanes = _lanes.Count == 0
                 ? "記録なし"
                 : string.Join("、", _lanes.Select(lane => $"{lane.Name}={lane.Stage}（{(lane.IsComplete ? "完了" : "進行中")}）"));
+            messageLoop = _isMessageLoopExited ? "抜けた" : "抜けていない";
             if (report >= MaxStallReports)
             {
                 _watchdog.Dispose();
@@ -172,7 +195,29 @@ internal sealed class ExitDiagnostics : IDisposable
         }
 
         _ = _writeLogAsync(
-            $"[WARN] 終了の要求から {elapsed} が経過しても、プロセスが残っています（{report}/{MaxStallReports}）。段階の状況: {lanes}。{processState}");
+            $"[WARN] 終了の要求から {elapsed} が経過しても、プロセスが残っています（{report}/{MaxStallReports}）。段階の状況: {lanes}。{processState}メッセージループ: {messageLoop}。");
+
+        if (report == 1 && _captureDump is not null)
+        {
+            CaptureDump();
+        }
+    }
+
+    private void CaptureDump()
+    {
+        // ダンプの取得中は他のスレッドが止まるため、開始の記録を書き終えてから取る
+        _ = _writeLogAsync("[WARN] 終了が遅れているため、ダンプの取得を始めます。").Wait(TimeSpan.FromSeconds(2));
+        string result;
+        try
+        {
+            result = _captureDump!();
+        }
+        catch (Exception ex)
+        {
+            result = $"ダンプを取得できませんでした: {ex.GetType().Name}: {ex.Message}";
+        }
+
+        _ = _writeLogAsync($"[WARN] {result}");
     }
 
     private sealed class LaneState(string name)

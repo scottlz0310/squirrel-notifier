@@ -171,7 +171,54 @@ public sealed class ExitDiagnosticsTests
         _time.Timers[0].IsDisposed.Should().BeTrue();
     }
 
-    private ExitDiagnostics Create(Func<string>? describeProcess = null)
+    [Theory]
+    [InlineData(false, "メッセージループ: 抜けていない。")]
+    [InlineData(true, "メッセージループ: 抜けた。")]
+    public async Task Stall_ShouldReportWhetherTheMessageLoopExited(bool exited, string expected)
+    {
+        using ExitDiagnostics diagnostics = Create();
+        diagnostics.Begin("要求");
+        if (exited)
+        {
+            await diagnostics.RecordMessageLoopExitedAsync();
+            _logs.Should().EndWith("[INFO] 終了処理: メッセージループを抜けました（要求から 0.0 秒）");
+        }
+
+        _logs.Clear();
+
+        FireStalls(1);
+
+        _logs.Should().ContainSingle().Which.Should().EndWith(expected);
+    }
+
+    [Fact]
+    public void Stall_ShouldCaptureADumpOnlyOnce()
+    {
+        int captures = 0;
+        using ExitDiagnostics diagnostics = Create(captureDump: () => $"保存 {++captures}");
+        diagnostics.Begin("要求");
+        _logs.Clear();
+
+        FireStalls(3);
+
+        captures.Should().Be(1);
+        _logs.Should().HaveCount(5);
+        _logs[1].Should().Be("[WARN] 終了が遅れているため、ダンプの取得を始めます。");
+        _logs[2].Should().Be("[WARN] 保存 1");
+    }
+
+    [Fact]
+    public void Stall_ShouldReportWhyTheDumpCouldNotBeCaptured()
+    {
+        using ExitDiagnostics diagnostics = Create(captureDump: () => throw new InvalidOperationException("失敗"));
+        diagnostics.Begin("要求");
+
+        FireStalls(1);
+
+        _logs.Should().EndWith("[WARN] ダンプを取得できませんでした: InvalidOperationException: 失敗");
+    }
+
+    private ExitDiagnostics Create(Func<string>? describeProcess = null, Func<string>? captureDump = null)
     {
         return new ExitDiagnostics(
             message =>
@@ -184,7 +231,8 @@ public sealed class ExitDiagnosticsTests
                 return Task.CompletedTask;
             },
             _time,
-            describeProcess ?? (() => "状態"));
+            describeProcess ?? (() => "状態"),
+            captureDump);
     }
 
     private void FireStalls(int count)
