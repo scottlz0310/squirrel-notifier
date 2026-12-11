@@ -16,7 +16,9 @@ param(
     [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA 'SquirrelNotifier\logs\dumps'),
     [int]$ThresholdSeconds = 5,
     [int]$WaitMinutes = 30,
-    [int]$ExitTimeoutSeconds = 60
+    [int]$ExitTimeoutSeconds = 60,
+    # ダンプの書き込み（対象のプロセスと出力先を受け取る）。省略した場合は MiniDumpWriteDump を使う（Windows だけ）
+    [scriptblock]$WriteDump
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +40,21 @@ public static class SquirrelNotifierDump
 
 # アプリ内の診断（ExitDumpService）と同じ内容。ヒープを含まない形式では、マネージドのスレッドを読めない
 $dumpType = 0x0001 -bor 0x0004 -bor 0x0020 -bor 0x0200 -bor 0x0800 -bor 0x1000
+
+if (-not $WriteDump) {
+    $WriteDump = {
+        param([Diagnostics.Process]$Target, [string]$Path)
+        $file = [IO.File]::Create($Path)
+        try {
+            if (-not [SquirrelNotifierDump]::MiniDumpWriteDump($Target.SafeHandle, [uint32]$Target.Id, $file.SafeFileHandle, [uint32]$dumpType, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)) {
+                throw "ダンプを保存できませんでした（Win32 エラー $([Runtime.InteropServices.Marshal]::GetLastWin32Error())）。"
+            }
+        }
+        finally {
+            $file.Dispose()
+        }
+    }
+}
 
 function Read-AppendedText([string]$Path, [ref]$Offset) {
     if (-not (Test-Path -LiteralPath $Path)) { return '' }
@@ -96,17 +113,13 @@ if ($process.WaitForExit($ThresholdSeconds * 1000)) {
 
 $null = New-Item -ItemType Directory -Force -Path $OutputDirectory
 $path = Join-Path $OutputDirectory ('exit-hang-external-{0:yyyyMMddHHmmss}.dmp' -f (Get-Date))
-$file = [IO.File]::Create($path)
 try {
-    $written = [SquirrelNotifierDump]::MiniDumpWriteDump($process.SafeHandle, [uint32]$process.Id, $file.SafeFileHandle, [uint32]$dumpType, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
-    $lastError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    & $WriteDump $process $path
 }
-finally {
-    $file.Dispose()
-}
-if (-not $written) {
-    Remove-Item -LiteralPath $path
-    throw "ダンプを保存できませんでした（Win32 エラー $lastError）。"
+catch {
+    # 書きかけのダンプは解析できないため残さない
+    Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
+    throw
 }
 Write-Output "ダンプを保存しました: $path"
 
