@@ -97,6 +97,22 @@ public sealed class SessionEndSubscriptionTests : IDisposable
     }
 
     [Fact]
+    public void DestroyedWindow_ShouldBeRemovedFromWatch()
+    {
+        nint destroyed = CreateMessageWindow();
+        nint remaining = CreateMessageWindow();
+        using SessionEndSubscription subscription = Subscribe();
+        subscription.Watch(destroyed);
+        subscription.Watch(remaining);
+
+        _ = DestroyWindow(destroyed);
+
+        subscription.WatchedWindowCount.Should().Be(1);
+        _ = SendMessage(remaining, _wmEndSession, 1, _endSessionCloseApp);
+        _notified.Should().Be(1);
+    }
+
+    [Fact]
     public void Watch_ShouldLogWarningWhenWindowDoesNotExist()
     {
         using SessionEndSubscription subscription = Subscribe();
