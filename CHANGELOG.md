@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 更新や削除でアプリが終了しない事象（#621）の証跡を残すようにした。UI のメッセージループを抜けたことをログに記録し、終了の要求から 5 秒たってもプロセスが残っている場合は、`logs/dumps` にダンプを保存する（最大 2 件。認証情報を含みうるため、共有しないこと）。
+- `scripts/Watch-ExitHang.ps1` を追加した。この記録を持たない版（0.30.1 まで）の更新でも、終了しないプロセスのダンプを外から取得できる。
+
 ## [0.30.1] - 2026-12-11
 
 機能の追加や変更はありません。同梱するライブラリ（CommunityToolkit.WinUI.Controls.Sizers、ModelContextProtocol.Core）とビルドの道具を更新し、配布テストの不具合を直しています。

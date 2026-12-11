@@ -42,6 +42,7 @@ Claude Code 以外のエージェント（Codex / Antigravity など）も、こ
 | `Start-RunbookEnvironment.ps1 -Scenario <id>` | build、隔離環境の作成、fake Gateway の起動、テスト用インスタンスの起動。標準出力の JSON（`run.json` と同じ）に PID とパスが入る |
 | `Invoke-RunbookUia.ps1 -ProcessId <pid> -Action <action> -AutomationId <id>` | 要素の読み取り・クリック・入力・待機。`-EvidencePath` で証跡を JSONL に追記する |
 | `Stop-RunbookEnvironment.ps1 -RunDirectory <dir>` | プロセスの停止と、実データへの漏れの検査（`evidence/isolation.json`）。漏れがあれば exit 1 |
+| `Send-RunbookEndSession.ps1 -RunDirectory <dir> -CloseMode Post\|Flood` | テスト用インスタンスへ、MSIX の更新や削除と同じ終了の通知を送る（#621 の調査用。合否のシナリオでは使わない） |
 
 `Start-RunbookEnvironment.ps1` は次を確かめてから起動します。満たさなければ起動せずに失敗します。
 

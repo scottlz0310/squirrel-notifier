@@ -85,8 +85,10 @@ public partial class App : Application
         _reviewRegistrationService = new ReviewRegistrationService(_subscriptionService, enqueueReviewService);
         _rateLimitReminderService = new RateLimitReminderService(_notificationService);
         _rateLimitFileService = new RateLimitFileService(_settingsService.SettingsDirectory);
-        _exitDiagnostics = new ExitDiagnostics(_loggingService.WriteAsync, TimeProvider.System, ProcessStateDescriber.Describe);
+        _exitDiagnostics = new ExitDiagnostics(_loggingService.WriteAsync, TimeProvider.System, ProcessStateDescriber.Describe, new ExitDumpService(_loggingService.LogDirectory).Capture);
     }
+
+    internal Task RecordMessageLoopExitedAsync() => _exitDiagnostics.RecordMessageLoopExitedAsync();
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
