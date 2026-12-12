@@ -14,7 +14,7 @@
       dev チャンネル固有の不安定さは MainWindow.AttachTrayPopup() が吸収する（#229）。
     -->
     <PackageVersion Include="H.NotifyIcon.WinUI" Version="2.5.0-dev.2" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.3.261203" />
+    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.3.261208" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="System.Drawing.Common" Version="11.0.1" />
     <PackageVersion Include="Tomlyn" Version="2.11.1" />
